@@ -1,0 +1,89 @@
+{
+  "contract_version": "yuanjing-agent-compatibility-v1",
+  "claim_scope": "protocol_only",
+  "client_certification_performed": false,
+  "public_execution_state": "discover_live_status",
+  "runtime_source_of_truth": [
+    "/api/account/developer-status",
+    "/api/v1/capabilities",
+    "/api/v1/agent/capability-map"
+  ],
+  "required_invariants": [
+    "secure_bearer_secret_storage",
+    "openapi_3_1_or_node_cli_transport",
+    "explicit_user_approval_before_submit",
+    "stable_client_request_id",
+    "same_job_polling_after_timeout",
+    "no_automatic_engine_resubmit",
+    "non_blocking_same_task_local_delivery",
+    "workflow_artifact_integrity_recheck",
+    "organized_zip_and_manifest_archive",
+    "owner_bound_binary_download",
+    "local_binary_file_write",
+    "structured_error_code_handling"
+  ],
+  "host_dependent_capabilities": {
+    "one_sentence_chinese_routing": "skill_instruction_layer",
+    "private_local_file_upload": "requires_node_cli_or_equivalent_protected_binary_transport",
+    "automatic_desktop_delivery": "requires_local_node_host_and_filesystem_write",
+    "openapi_import_alone_grants_desktop_access": false
+  },
+  "workflow_stages": [
+    "plan",
+    "required_input_completion",
+    "job",
+    "quote",
+    "explicit_approval",
+    "atomic_submit",
+    "worker",
+    "result",
+    "manifest",
+    "authenticated_download",
+    "local_archive",
+    "settlement"
+  ],
+  "clients": [
+    {
+      "id": "codex-desktop",
+      "display_name": "Codex Desktop",
+      "integration_modes": ["skill_package", "node_cli", "openapi_http"],
+      "protocol_assessment": "compatible_unverified",
+      "client_certification_performed": false,
+      "manual_validation_required": true
+    },
+    {
+      "id": "claude-cowork",
+      "display_name": "Claude Cowork",
+      "integration_modes": ["nested_skill_package", "openapi_http"],
+      "package_path": "downloads/yuanjing-ai-agent-skill-claude.zip",
+      "credential_note": "The Cowork host must provide an approved secret or connector path; uploading the Skill alone does not inject YUANJING_API_KEY into an isolated runtime.",
+      "protocol_assessment": "compatible_unverified",
+      "client_certification_performed": false,
+      "manual_validation_required": true
+    },
+    {
+      "id": "tencent-marvis",
+      "display_name": "腾讯 Marvis",
+      "integration_modes": ["openapi_http"],
+      "protocol_assessment": "compatible_unverified",
+      "client_certification_performed": false,
+      "manual_validation_required": true
+    },
+    {
+      "id": "baidu-dumate",
+      "display_name": "百度 DuMate",
+      "integration_modes": ["openapi_http"],
+      "protocol_assessment": "compatible_unverified",
+      "client_certification_performed": false,
+      "manual_validation_required": true
+    }
+  ],
+  "canary": {
+    "mode": "local_mock_no_paid_side_effects",
+    "command": "node tools/rehearse-yuanjing-agent-canary.cjs --verify-components --json",
+    "scenarios": ["success", "worker_death", "unknown_recovery"],
+    "real_engine_called": false,
+    "real_r2_called": false,
+    "real_balance_mutated": false
+  }
+}

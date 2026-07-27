@@ -1,0 +1,4 @@
+interface:
+  display_name: "源景 AI"
+  short_description: "自由规划提示词，并安全生成与整理源景 AI 商业视觉"
+  default_prompt: "使用 $yuanjing-ai 将我的自然语言需求免费整理成可编辑提示词；我选择方案后再汇总报价，并仅在单次、批次或有界免确认授权范围内生成和交付。"
