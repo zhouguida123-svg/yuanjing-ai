@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Yuanjing AI API",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "Public developer API. Asset registration and private temporary private object storage upload do not execute generation or charge credits. Planning and workflow-job endpoints retain their documented non-executing boundary.\n\nAgent-safe surface: private signed-upload and opaque binary-download grant operations are intentionally excluded. Use the packaged local CLI for protected file transfer."
   },
   "x-yuanjing-agent-compatibility": {
@@ -3718,6 +3718,201 @@
           },
           "connection": {
             "$ref": "#/components/schemas/AgentConnection"
+          }
+        }
+      },
+      "AgentVideoRequest": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "client_request_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 120,
+            "description": "Stable idempotency key."
+          },
+          "asset_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Owner-bound Developer asset IDs."
+          },
+          "start_asset_id": {
+            "type": "string"
+          },
+          "end_asset_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentVideoConfirmedRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AgentVideoRequest"
+          },
+          {
+            "type": "object",
+            "required": [
+              "client_request_id",
+              "confirmed",
+              "expected_credits",
+              "quote_fingerprint"
+            ],
+            "properties": {
+              "confirmed": {
+                "const": true
+              },
+              "expected_credits": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "quote_fingerprint": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          }
+        ]
+      },
+      "AgentOneClickStoryboardRequest": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "client_request_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 120
+          },
+          "subject_asset_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reference_asset_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "duration": {
+            "type": "string",
+            "enum": [
+              "8",
+              "16"
+            ]
+          }
+        }
+      },
+      "AgentOneClickStoryboardConfirmedRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AgentOneClickStoryboardRequest"
+          },
+          {
+            "type": "object",
+            "required": [
+              "client_request_id",
+              "confirmed",
+              "expected_credits",
+              "quote_fingerprint"
+            ],
+            "properties": {
+              "confirmed": {
+                "const": true
+              },
+              "expected_credits": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "quote_fingerprint": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          }
+        ]
+      },
+      "AgentOneClickRenderRequest": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "client_request_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 120
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentOneClickRenderConfirmedRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AgentOneClickRenderRequest"
+          },
+          {
+            "type": "object",
+            "required": [
+              "client_request_id",
+              "confirmed",
+              "expected_credits",
+              "quote_fingerprint"
+            ],
+            "properties": {
+              "confirmed": {
+                "const": true
+              },
+              "expected_credits": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "quote_fingerprint": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          }
+        ]
+      },
+      "AgentVideoQuote": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "ok",
+          "expected_credits",
+          "quote_fingerprint",
+          "charged_credits"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "capability_id": {
+            "type": "string"
+          },
+          "expected_credits": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "quote_fingerprint": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "charged_credits": {
+            "type": "integer",
+            "const": 0
+          },
+          "quote": {
+            "type": "object",
+            "additionalProperties": true
           }
         }
       }
@@ -8818,6 +9013,589 @@
         },
         "x-yuanjing-paid-send": false
       }
+    },
+    "/api/v1/agent/videos/options": {
+      "get": {
+        "x-required-scope": "videos:write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Agent ??"
+        ],
+        "operationId": "getAgentVideoOptions",
+        "summary": "?????????",
+        "responses": {
+          "200": {
+            "description": "??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "array",
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Capability disabled or insufficient scope"
+          },
+          "409": {
+            "description": "Exact quote confirmation required or state conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "x-yuanjing-zero-charge": true
+      }
+    },
+    "/api/v1/agent/videos/quote": {
+      "post": {
+        "x-required-scope": "videos:write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Agent ??"
+        ],
+        "operationId": "quoteAgentVideo",
+        "summary": "??????",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentVideoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "array",
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Capability disabled or insufficient scope"
+          },
+          "409": {
+            "description": "Exact quote confirmation required or state conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "x-yuanjing-zero-charge": true
+      }
+    },
+    "/api/v1/agent/videos/submit": {
+      "post": {
+        "x-required-scope": "videos:write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Agent ??"
+        ],
+        "operationId": "submitAgentVideo",
+        "summary": "?????????",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentVideoConfirmedRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "array",
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Capability disabled or insufficient scope"
+          },
+          "409": {
+            "description": "Exact quote confirmation required or state conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "x-yuanjing-paid-send": true,
+        "x-yuanjing-automatic-paid-retry": false
+      }
+    },
+    "/api/v1/agent/videos/tasks/{jobId}": {
+      "get": {
+        "x-required-scope": "videos:write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Agent ??"
+        ],
+        "operationId": "getAgentVideoTask",
+        "summary": "??????",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "array",
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Capability disabled or insufficient scope"
+          },
+          "409": {
+            "description": "Exact quote confirmation required or state conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "x-yuanjing-zero-charge": true
+      }
+    },
+    "/api/v1/agent/one-click-video/options": {
+      "get": {
+        "x-required-scope": "videos:write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Agent ??"
+        ],
+        "operationId": "getAgentOneClickVideoOptions",
+        "summary": "???????????",
+        "responses": {
+          "200": {
+            "description": "??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "array",
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Capability disabled or insufficient scope"
+          },
+          "409": {
+            "description": "Exact quote confirmation required or state conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "x-yuanjing-zero-charge": true
+      }
+    },
+    "/api/v1/agent/one-click-video/storyboard/quote": {
+      "post": {
+        "x-required-scope": "videos:write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Agent ??"
+        ],
+        "operationId": "quoteAgentOneClickStoryboard",
+        "summary": "????????",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentOneClickStoryboardRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "array",
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Capability disabled or insufficient scope"
+          },
+          "409": {
+            "description": "Exact quote confirmation required or state conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "x-yuanjing-zero-charge": true
+      }
+    },
+    "/api/v1/agent/one-click-video/storyboard/submit": {
+      "post": {
+        "x-required-scope": "videos:write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Agent ??"
+        ],
+        "operationId": "submitAgentOneClickStoryboard",
+        "summary": "???????????",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentOneClickStoryboardConfirmedRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "array",
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Capability disabled or insufficient scope"
+          },
+          "409": {
+            "description": "Exact quote confirmation required or state conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "x-yuanjing-paid-send": true,
+        "x-yuanjing-automatic-paid-retry": false
+      }
+    },
+    "/api/v1/agent/one-click-video/render/quote": {
+      "post": {
+        "x-required-scope": "videos:write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Agent ??"
+        ],
+        "operationId": "quoteAgentOneClickRender",
+        "summary": "????????",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentOneClickRenderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "array",
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Capability disabled or insufficient scope"
+          },
+          "409": {
+            "description": "Exact quote confirmation required or state conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "x-yuanjing-zero-charge": true
+      }
+    },
+    "/api/v1/agent/one-click-video/render/submit": {
+      "post": {
+        "x-required-scope": "videos:write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Agent ??"
+        ],
+        "operationId": "submitAgentOneClickRender",
+        "summary": "???????????",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentOneClickRenderConfirmedRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "array",
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Capability disabled or insufficient scope"
+          },
+          "409": {
+            "description": "Exact quote confirmation required or state conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "x-yuanjing-paid-send": true,
+        "x-yuanjing-automatic-paid-retry": false
+      }
+    },
+    "/api/v1/agent/one-click-video/tasks/{jobId}": {
+      "get": {
+        "x-required-scope": "videos:write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Agent ??"
+        ],
+        "operationId": "getAgentOneClickVideoTask",
+        "summary": "????????",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "array",
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Capability disabled or insufficient scope"
+          },
+          "409": {
+            "description": "Exact quote confirmation required or state conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "x-yuanjing-zero-charge": true
+      }
     }
   },
   "tags": [
@@ -8864,6 +9642,10 @@
     {
       "name": "结果审计",
       "description": "确定性审计与客观修复合同（默认关闭）"
+    },
+    {
+      "name": "Agent ??",
+      "description": "Agent ?????????????????????????????????"
     }
   ],
   "x-yuanjing-agent-safe": {
