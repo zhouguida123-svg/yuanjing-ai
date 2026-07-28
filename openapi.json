@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Yuanjing AI API",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "description": "Public developer API. Asset registration and private temporary private object storage upload do not execute generation or charge credits. Planning and workflow-job endpoints retain their documented non-executing boundary.\n\nAgent-safe surface: private signed-upload and opaque binary-download grant operations are intentionally excluded. Use the packaged local CLI for protected file transfer."
   },
   "x-yuanjing-agent-compatibility": {
@@ -1130,6 +1130,8 @@
           "job_snapshot_fingerprint",
           "authoritative",
           "authoritative_scope",
+          "recovery_policy",
+          "max_authorized_credits",
           "submission_status",
           "reservation_status",
           "credits_reserved",
@@ -1181,6 +1183,14 @@
                 "const": "credits"
               }
             }
+          },
+          "recovery_policy": {
+            "$ref": "#/components/schemas/WorkflowAutomaticRecoveryPolicy"
+          },
+          "max_authorized_credits": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Maximum credits authorized by this quote. The bounded same-Job recovery adds zero credits."
           },
           "output_count": {
             "type": "integer",
@@ -1260,6 +1270,46 @@
           }
         }
       },
+      "WorkflowAutomaticRecoveryPolicy": {
+        "type": "object",
+        "required": [
+          "mode",
+          "automatic",
+          "max_attempts",
+          "added_credits",
+          "preserves_succeeded_outputs",
+          "excludes_reconciliation_pending"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "same_job_failed_slots_only"
+          },
+          "automatic": {
+            "type": "boolean",
+            "const": true
+          },
+          "max_attempts": {
+            "type": "integer",
+            "const": 1
+          },
+          "added_credits": {
+            "type": "integer",
+            "const": 0
+          },
+          "requires_open_reservation": {
+            "type": "boolean"
+          },
+          "preserves_succeeded_outputs": {
+            "type": "boolean",
+            "const": true
+          },
+          "excludes_reconciliation_pending": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
       "WorkflowRecoveryPlan": {
         "type": "object",
         "required": [
@@ -1277,7 +1327,8 @@
           "retry_mode",
           "engine_calls",
           "execution_started",
-          "credits_charged"
+          "credits_charged",
+          "recovery_policy"
         ],
         "properties": {
           "id": {
@@ -1336,7 +1387,7 @@
           },
           "retry_mode": {
             "type": "string",
-            "const": "manual_only"
+            "const": "automatic_once_then_operator_fallback"
           },
           "engine_calls": {
             "type": "integer",
@@ -1349,6 +1400,9 @@
           "credits_charged": {
             "type": "integer",
             "const": 0
+          },
+          "recovery_policy": {
+            "$ref": "#/components/schemas/WorkflowAutomaticRecoveryPolicy"
           },
           "created_at": {
             "type": "string",
@@ -1403,7 +1457,8 @@
           "proposed_outputs",
           "output_count",
           "execution_started",
-          "credits_charged"
+          "credits_charged",
+          "recovery_policy"
         ],
         "properties": {
           "id": {
@@ -1468,6 +1523,9 @@
           "credits_charged": {
             "type": "integer",
             "const": 0
+          },
+          "recovery_policy": {
+            "$ref": "#/components/schemas/WorkflowAutomaticRecoveryPolicy"
           },
           "created_at": {
             "type": "string",
