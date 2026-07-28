@@ -2997,25 +2997,6 @@
           "protocol_version": {
             "type": "string"
           },
-          "display_name": {
-            "type": "string"
-          },
-          "manifest_url": {
-            "type": "string",
-            "format": "uri"
-          },
-          "standard_manifest_alias": {
-            "type": "string",
-            "format": "uri"
-          },
-          "publisher": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "source": {
-            "type": "object",
-            "additionalProperties": true
-          },
           "package_url": {
             "type": "string",
             "format": "uri"
@@ -3027,22 +3008,11 @@
           "sha256": {
             "type": "string"
           },
-          "claude_sha256": {
-            "type": "string"
-          },
-          "release": {
-            "type": "object",
-            "additionalProperties": true
-          },
           "supported_clients": {
             "type": "array",
             "items": {
               "type": "string"
             }
-          },
-          "onboarding": {
-            "type": "object",
-            "additionalProperties": true
           },
           "bootstrap": {
             "type": "object",
@@ -3065,22 +3035,6 @@
           "authorization_mode": {
             "type": "string",
             "example": "device_code_pkce"
-          },
-          "authorization": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "business_scopes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "security_statement": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           },
           "security_notice": {
             "type": "string"
@@ -3199,6 +3153,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "pending_activation",
               "active",
               "paused",
               "revoked"
@@ -3663,7 +3618,7 @@
     "/api/v1/models": {
       "get": {
         "summary": "List models",
-        "description": "Required scope: models:read. The Agent CLI uses this read-only endpoint to build generation_preview pricing before any generation POST.\n\n模型展示名：源景 G2 / 源景 G2-PRO / 源景 N2 / 源景 N2-PRO。算力价格以本接口实时返回为准，文档不得硬编码静态价格。",
+        "description": "Required scope: models:read. The Agent CLI uses this read-only endpoint to build generation_preview pricing before any generation POST.\n\n模型展示名：源景 G2 / 源景 G2-PRO / 源景 N2 / 源景 N2-PRO。算力价格以本接口实时返回为准，文档不得硬编码静态价格。\n\n模型展示名：源景 G2 / 源景 G2-PRO / 源景 N2 / 源景 N2-PRO。算力价格以本接口实时返回为准，文档不得硬编码静态价格。",
         "x-required-scope": "models:read",
         "responses": {
           "200": {
@@ -5365,7 +5320,7 @@
     "/api/v1/tasks/{taskId}": {
       "get": {
         "summary": "Get task",
-        "description": "Required scope: images:write.\n\n任务状态包含：running、background_processing、succeeded、partial_success、failed、reconciliation_required。超时继续查询同一 task_id，不得重新 POST。",
+        "description": "Required scope: images:write.\n\n任务状态包含：running、background_processing、succeeded、partial_success、failed、reconciliation_required。超时继续查询同一 task_id，不得重新 POST。\n\n任务状态包含：running、background_processing、succeeded、partial_success、failed、reconciliation_required。超时继续查询同一 task_id，不得重新 POST。",
         "x-required-scope": "images:write",
         "parameters": [
           {
@@ -7247,23 +7202,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    },
-                    "status": {
-                      "type": "string"
-                    },
-                    "connection": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "ok"
-                  ]
+                  "additionalProperties": true
                 }
               }
             }
@@ -7411,21 +7350,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    },
-                    "connection": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "ok"
-                  ]
+                  "type": "object"
                 }
               }
             }
@@ -7573,21 +7498,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    },
-                    "connection": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "ok"
-                  ]
+                  "type": "object"
                 }
               }
             }
@@ -7735,21 +7646,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    },
-                    "connection": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "ok"
-                  ]
+                  "type": "object"
                 }
               }
             }
@@ -8507,6 +8404,306 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/agent-connections/{connectionId}/activate": {
+      "post": {
+        "tags": [
+          "认证与连接"
+        ],
+        "summary": "确认本机安全落盘与只读自检完成",
+        "description": "Device token 交换后的连接先处于 pending_activation；本机安全保存并完成只读自检后才激活写权限。",
+        "operationId": "activateAgentConnection",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "连接已激活",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Invalid request",
+                  "code": "invalid_request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Unauthorized",
+                  "code": "unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或功能关闭",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Forbidden",
+                  "code": "insufficient_scope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Not found",
+                  "code": "not_found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "冲突 / 幂等冲突 / 重放",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Already used",
+                  "code": "replay_detected"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Expired",
+                  "code": "device_code_expired"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "语义不可处理（如 PKCE 校验失败）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "PKCE verification failed",
+                  "code": "invalid_grant"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "限流",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Too many requests",
+                  "code": "rate_limited"
+                }
+              }
+            }
+          }
+        },
+        "x-yuanjing-paid-send": false
+      }
+    },
+    "/api/v1/agent-connections/{connectionId}/abort": {
+      "post": {
+        "tags": [
+          "认证与连接"
+        ],
+        "summary": "取消尚未完成的本机连接",
+        "description": "本机凭据保存或只读自检失败时撤销 pending credential；即使客户端崩溃，pending credential 也会自动过期。",
+        "operationId": "abortPendingAgentConnection",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "待激活连接已撤销",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Invalid request",
+                  "code": "invalid_request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Unauthorized",
+                  "code": "unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或功能关闭",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Forbidden",
+                  "code": "insufficient_scope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Not found",
+                  "code": "not_found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "冲突 / 幂等冲突 / 重放",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Already used",
+                  "code": "replay_detected"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Expired",
+                  "code": "device_code_expired"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "语义不可处理（如 PKCE 校验失败）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "PKCE verification failed",
+                  "code": "invalid_grant"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "限流",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "example": {
+                  "error": "Too many requests",
+                  "code": "rate_limited"
+                }
+              }
+            }
+          }
+        },
+        "x-yuanjing-paid-send": false
       }
     }
   },

@@ -116,6 +116,12 @@ function saveApiKey(secret, options) {
   const dir = path.join(home, '.yuanjing');
   const target = path.join(dir, 'api-key');
   fsImpl.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const exists = typeof fsImpl.existsSync === 'function'
+    ? fsImpl.existsSync(target)
+    : fs.existsSync(target);
+  if (exists) {
+    throw new Error('local_credential_exists');
+  }
 
   let identity = null;
   if (platform === 'win32') {
@@ -126,7 +132,16 @@ function saveApiKey(secret, options) {
     assertPosixMode(dir, 0o700, fsImpl);
   }
 
-  fsImpl.writeFileSync(target, value + '\n', { encoding: 'utf8', mode: 0o600 });
+  try {
+    fsImpl.writeFileSync(target, value + '\n', {
+      encoding: 'utf8',
+      mode: 0o600,
+      flag: 'wx',
+    });
+  } catch (err) {
+    if (err && err.code === 'EEXIST') throw new Error('local_credential_exists');
+    throw err;
+  }
   try {
     if (platform === 'win32') {
       secureWindowsPath(target, identity, '(F)', spawnSyncImpl);
@@ -139,6 +154,20 @@ function saveApiKey(secret, options) {
     throw err;
   }
   return target;
+}
+
+function removeApiKeyIfMatches(target, secret, options) {
+  const opts = options || {};
+  const fsImpl = opts.fsImpl || fs;
+  if (!target) return false;
+  try {
+    const current = String(fsImpl.readFileSync(target, 'utf8') || '').trim();
+    if (current !== String(secret || '').trim()) return false;
+    fsImpl.unlinkSync(target);
+    return true;
+  } catch (_err) {
+    return false;
+  }
 }
 
 function resolveVerificationUrl(value, apiBaseUrl, userCode) {
@@ -240,26 +269,57 @@ async function connect(options) {
     throw new Error('device_approval_timeout');
   }
 
-  const savedPath = saveCredential(token.access_token);
-  log('连接凭据已安全保存到本机。');
-
+  const connectionId = token.connection && token.connection.id;
   const authHeader = { Authorization: 'Bearer ' + token.access_token };
-  const models = await request('GET', '/api/v1/models', null, authHeader);
-  const caps = await request('GET', '/api/v1/capabilities', null, authHeader);
-  if (models.status !== 200 || caps.status !== 200) {
-    error('[connect] self-test failed', models.status, caps.status);
-    throw new Error('connection_self_test_failed');
-  }
-
-  log('源景 AI 已连接，只读自检通过。当前未生图、未扣费。');
-  const result = {
-    ok: true,
-    connection_id: token.connection && token.connection.id,
-    credential_path: savedPath,
-    self_test: { models: models.status, capabilities: caps.status },
+  const abortPending = async () => {
+    if (!connectionId) return;
+    try {
+      await request(
+        'POST',
+        '/api/v1/agent-connections/' + encodeURIComponent(connectionId) + '/abort',
+        {},
+        authHeader
+      );
+    } catch (_err) { /* pending credentials expire server-side even if cleanup cannot reach it */ }
   };
-  log(JSON.stringify(result, null, 2));
-  return result;
+
+  let savedPath = null;
+  try {
+    savedPath = saveCredential(token.access_token);
+    log('连接凭据已安全保存到本机。');
+
+    const models = await request('GET', '/api/v1/models', null, authHeader);
+    const caps = await request('GET', '/api/v1/capabilities', null, authHeader);
+    if (models.status !== 200 || caps.status !== 200) {
+      error('[connect] self-test failed', models.status, caps.status);
+      throw new Error('connection_self_test_failed');
+    }
+    if (!connectionId) throw new Error('connection_activation_response_invalid');
+    const activated = await request(
+      'POST',
+      '/api/v1/agent-connections/' + encodeURIComponent(connectionId) + '/activate',
+      {},
+      authHeader
+    );
+    if (activated.status !== 200 || !activated.body || activated.body.ok !== true) {
+      error('[connect] activation failed', activated.status, activated.body && activated.body.code);
+      throw new Error('connection_activation_failed');
+    }
+
+    log('源景 AI 已连接，只读自检通过。当前未生图、未扣费。');
+    const result = {
+      ok: true,
+      connection_id: connectionId,
+      credential_path: savedPath,
+      self_test: { models: models.status, capabilities: caps.status },
+    };
+    log(JSON.stringify(result, null, 2));
+    return result;
+  } catch (err) {
+    if (savedPath) removeApiKeyIfMatches(savedPath, token.access_token);
+    await abortPending();
+    throw err;
+  }
 }
 
 if (require.main === module) {
@@ -274,6 +334,7 @@ module.exports = {
   connect,
   credentialPath,
   openBrowser,
+  removeApiKeyIfMatches,
   resolveVerificationUrl,
   saveApiKey,
   secureWindowsPath,
