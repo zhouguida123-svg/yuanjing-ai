@@ -3606,6 +3606,62 @@
             "maxLength": 20
           }
         }
+      },
+      "DeviceApprovalResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "status",
+          "client_name",
+          "client_type",
+          "scopes",
+          "message"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved"
+            ]
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "client_type": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentConnectionMutationResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "connection"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "connection": {
+            "$ref": "#/components/schemas/AgentConnection"
+          }
+        }
       }
     }
   },
@@ -3618,7 +3674,7 @@
     "/api/v1/models": {
       "get": {
         "summary": "List models",
-        "description": "Required scope: models:read. The Agent CLI uses this read-only endpoint to build generation_preview pricing before any generation POST.\n\n模型展示名：源景 G2 / 源景 G2-PRO / 源景 N2 / 源景 N2-PRO。算力价格以本接口实时返回为准，文档不得硬编码静态价格。\n\n模型展示名：源景 G2 / 源景 G2-PRO / 源景 N2 / 源景 N2-PRO。算力价格以本接口实时返回为准，文档不得硬编码静态价格。",
+        "description": "Required scope: models:read. The Agent CLI uses this read-only endpoint to build generation_preview pricing before any generation POST.\n\n模型展示名：源景 G2 / 源景 G2-PRO / 源景 N2 / 源景 N2-PRO。算力价格以本接口实时返回为准，文档不得硬编码静态价格。",
         "x-required-scope": "models:read",
         "responses": {
           "200": {
@@ -5320,7 +5376,7 @@
     "/api/v1/tasks/{taskId}": {
       "get": {
         "summary": "Get task",
-        "description": "Required scope: images:write.\n\n任务状态包含：running、background_processing、succeeded、partial_success、failed、reconciliation_required。超时继续查询同一 task_id，不得重新 POST。\n\n任务状态包含：running、background_processing、succeeded、partial_success、failed、reconciliation_required。超时继续查询同一 task_id，不得重新 POST。",
+        "description": "Required scope: images:write.\n\n任务状态包含：running、background_processing、succeeded、partial_success、failed、reconciliation_required。超时继续查询同一 task_id，不得重新 POST。",
         "x-required-scope": "images:write",
         "parameters": [
           {
@@ -7201,8 +7257,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DeviceApprovalResponse"
                 }
               }
             }
@@ -7350,7 +7405,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AgentConnectionMutationResponse"
                 }
               }
             }
@@ -7498,7 +7553,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AgentConnectionMutationResponse"
                 }
               }
             }
@@ -7646,7 +7701,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AgentConnectionMutationResponse"
                 }
               }
             }
