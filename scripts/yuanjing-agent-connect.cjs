@@ -69,6 +69,16 @@ function credentialPath(home) {
   return path.join(home || os.homedir(), '.yuanjing', 'api-key');
 }
 
+function readExistingCredential(options) {
+  const opts = options || {};
+  const fsImpl = opts.fsImpl || fs;
+  const target = credentialPath(opts.homedir || os.homedir());
+  if (!fsImpl.existsSync(target)) return null;
+  const secret = String(fsImpl.readFileSync(target, 'utf8') || '').trim();
+  if (!secret) throw new Error('existing_local_credential_empty');
+  return { path: target, secret };
+}
+
 function runSecurityCommand(command, args, spawnSyncImpl) {
   const result = spawnSyncImpl(command, args, {
     windowsHide: true,
@@ -221,6 +231,25 @@ async function connect(options) {
   const log = opts.logImpl || console.log;
   const error = opts.errorImpl || console.error;
   const selectedClientType = String(opts.clientType || clientType).toLowerCase();
+  const existingCredentialReader = opts.readExistingCredentialImpl || readExistingCredential;
+
+  const existing = existingCredentialReader(opts.credentialOptions);
+  if (existing) {
+    const authHeader = { Authorization: 'Bearer ' + existing.secret };
+    const models = await request('GET', '/api/v1/models', null, authHeader);
+    const caps = await request('GET', '/api/v1/capabilities', null, authHeader);
+    if (models.status !== 200 || caps.status !== 200) {
+      error('[connect] existing credential self-test failed', models.status, caps.status);
+      throw new Error('existing_local_credential_self_test_failed');
+    }
+    log('源景 AI 已连接，现有本机凭据只读自检通过；未创建新连接、未生图、未扣费。');
+    return {
+      ok: true,
+      already_connected: true,
+      credential_path: existing.path,
+      self_test: { models: models.status, capabilities: caps.status },
+    };
+  }
 
   const { verifier, challenge } = pkcePair();
   const start = await request('POST', '/api/v1/agent-connections/device/start', {
@@ -334,6 +363,7 @@ module.exports = {
   connect,
   credentialPath,
   openBrowser,
+  readExistingCredential,
   removeApiKeyIfMatches,
   resolveVerificationUrl,
   saveApiKey,
