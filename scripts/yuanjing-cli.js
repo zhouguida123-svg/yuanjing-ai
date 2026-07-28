@@ -72,6 +72,16 @@ const COMMANDS = [
   'advisor intake --instruction <text> [--asset-ids <ids>] [--observations-json <json>] [--client-request-id <id>]',
   'site-feature quote <feature-id> --body-json <json>',
   'site-feature submit <feature-id> --body-json <json> --expected-credits <n> --yes',
+  'video options',
+  'video quote --body-json <json>',
+  'video submit --body-json <json> --expected-credits <n> --quote-fingerprint <sha256> --yes',
+  'video task <job-id>',
+  'one-click-video options',
+  'one-click-video storyboard-quote --body-json <json>',
+  'one-click-video storyboard-submit --body-json <json> --expected-credits <n> --quote-fingerprint <sha256> --yes',
+  'one-click-video render-quote --body-json <json>',
+  'one-click-video render-submit --body-json <json> --expected-credits <n> --quote-fingerprint <sha256> --yes',
+  'one-click-video task <job-id>',
   'shop-panel prompt-reverse (...): deprecated for Agent; prefer references/prompt-presets.md',
   'shop-panel business-playbook (...): deprecated for Agent; prefer references/prompt-presets.md',
   'designer list',
@@ -2109,6 +2119,78 @@ async function main() {
       method: 'POST',
       body: JSON.stringify(payload),
     }));
+  }
+  if (area === 'video' && action === 'options') {
+    return output(await request('/api/v1/agent/videos/options'));
+  }
+  if (area === 'video' && action === 'quote') {
+    const body = jsonObjectOption('--body-json', true);
+    if (!body) return;
+    return output(await request('/api/v1/agent/videos/quote', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }));
+  }
+  if (area === 'video' && action === 'submit') {
+    if (!args.includes('--yes')) {
+      return fail('video submit can charge credits. Show the quote and obtain user approval first.', 'video_confirmation_required', 409);
+    }
+    const expectedCredits = integerOption('--expected-credits', 0, 0, 1000000000);
+    if (expectedCredits === null) return;
+    const quoteFingerprint = required(value('--quote-fingerprint', ''), '--quote-fingerprint is required', 'quote_fingerprint_required');
+    if (!quoteFingerprint) return;
+    const body = jsonObjectOption('--body-json', true);
+    if (!body) return;
+    return output(await request('/api/v1/agent/videos/submit', {
+      method: 'POST',
+      body: JSON.stringify(Object.assign({}, body, {
+        confirmed: true,
+        expected_credits: expectedCredits,
+        quote_fingerprint: quoteFingerprint,
+      })),
+    }));
+  }
+  if (area === 'video' && action === 'task') {
+    const jobId = required(positional(2), 'A video job id is required', 'video_job_id_required');
+    if (!jobId) return;
+    return output(await request(`/api/v1/agent/videos/tasks/${encodeURIComponent(jobId)}`));
+  }
+  if (area === 'one-click-video' && action === 'options') {
+    return output(await request('/api/v1/agent/one-click-video/options'));
+  }
+  if (area === 'one-click-video' && ['storyboard-quote', 'render-quote'].includes(action)) {
+    const body = jsonObjectOption('--body-json', true);
+    if (!body) return;
+    const phase = action === 'storyboard-quote' ? 'storyboard' : 'render';
+    return output(await request(`/api/v1/agent/one-click-video/${phase}/quote`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }));
+  }
+  if (area === 'one-click-video' && ['storyboard-submit', 'render-submit'].includes(action)) {
+    if (!args.includes('--yes')) {
+      return fail('one-click-video submit can charge credits. Show the exact phase quote and obtain user approval first.', 'video_confirmation_required', 409);
+    }
+    const expectedCredits = integerOption('--expected-credits', 0, 0, 1000000000);
+    if (expectedCredits === null) return;
+    const quoteFingerprint = required(value('--quote-fingerprint', ''), '--quote-fingerprint is required', 'quote_fingerprint_required');
+    if (!quoteFingerprint) return;
+    const body = jsonObjectOption('--body-json', true);
+    if (!body) return;
+    const phase = action === 'storyboard-submit' ? 'storyboard' : 'render';
+    return output(await request(`/api/v1/agent/one-click-video/${phase}/submit`, {
+      method: 'POST',
+      body: JSON.stringify(Object.assign({}, body, {
+        confirmed: true,
+        expected_credits: expectedCredits,
+        quote_fingerprint: quoteFingerprint,
+      })),
+    }));
+  }
+  if (area === 'one-click-video' && action === 'task') {
+    const jobId = required(positional(2), 'A one-click video job id is required', 'video_job_id_required');
+    if (!jobId) return;
+    return output(await request(`/api/v1/agent/one-click-video/tasks/${encodeURIComponent(jobId)}`));
   }
   if (area === 'advisor' && action === 'intake') {
     if (args.includes('--yes') || args.includes('--expected-credits') || value('--quote-id', '') || value('--job-id', '')) {

@@ -46,6 +46,32 @@ const TOOL_SPECS = Object.freeze([
     feature_id: text('Website feature id.'),
     request: { type: 'object', description: 'Submit body with confirmed=true, expected_credits, and confirmation_echo from the quote.' },
   }, ['feature_id', 'request']), ({ args }) => ({ path: { featureId: args.feature_id }, body: args.request })),
+  spec('yuanjing_video_options', 'getAgentVideoOptions', 'List direct-video models and options. Read-only and zero-charge.', object({}), () => ({})),
+  spec('yuanjing_video_quote', 'quoteAgentVideo', 'Create a zero-charge direct-video quote. Never submits or retries.', object({
+    request: { type: 'object', description: 'Direct video form using owner-bound asset_ids.' },
+  }, ['request']), ({ args }) => ({ body: args.request })),
+  spec('yuanjing_video_submit', 'submitAgentVideo', 'Submit direct video only after the user approves the exact quote. Requires confirmed, expected_credits, quote_fingerprint and client_request_id. No automatic paid retry.', object({
+    request: { type: 'object', description: 'Exact confirmed direct-video request returned by the quote flow.' },
+  }, ['request']), ({ args }) => ({ body: args.request })),
+  spec('yuanjing_video_task_get', 'getAgentVideoTask', 'Query an existing direct-video task. Never resubmits.', object({
+    job_id: text('Video job/session id.'),
+  }, ['job_id']), ({ args }) => ({ path: { jobId: args.job_id } })),
+  spec('yuanjing_one_click_video_options', 'getAgentOneClickVideoOptions', 'List one-click-video models and options. Read-only and zero-charge.', object({}), () => ({})),
+  spec('yuanjing_one_click_storyboard_quote', 'quoteAgentOneClickStoryboard', 'Create a zero-charge storyboard phase quote. Never submits.', object({
+    request: { type: 'object', description: 'One-click storyboard form using owner-bound subject_asset_ids/reference_asset_ids.' },
+  }, ['request']), ({ args }) => ({ body: args.request })),
+  spec('yuanjing_one_click_storyboard_submit', 'submitAgentOneClickStoryboard', 'Submit the storyboard phase only after exact user approval. One deterministic candidate group; no automatic paid retry.', object({
+    request: { type: 'object', description: 'Exact confirmed storyboard request returned by the quote flow.' },
+  }, ['request']), ({ args }) => ({ body: args.request })),
+  spec('yuanjing_one_click_render_quote', 'quoteAgentOneClickRender', 'Create a zero-charge final render quote for an approved storyboard.', object({
+    request: { type: 'object', description: 'Render form for the existing one-click-video session.' },
+  }, ['request']), ({ args }) => ({ body: args.request })),
+  spec('yuanjing_one_click_render_submit', 'submitAgentOneClickRender', 'Submit final rendering only after exact user approval. No automatic paid retry.', object({
+    request: { type: 'object', description: 'Exact confirmed render request returned by the quote flow.' },
+  }, ['request']), ({ args }) => ({ body: args.request })),
+  spec('yuanjing_one_click_video_task_get', 'getAgentOneClickVideoTask', 'Query an existing one-click-video task. Never resubmits.', object({
+    job_id: text('One-click-video job/session id.'),
+  }, ['job_id']), ({ args }) => ({ path: { jobId: args.job_id } })),
   spec('yuanjing_designers_list', 'listDesigners', 'List summaries of My Designers authorized for the API-key owner.', object({}), () => ({})),
   spec('yuanjing_designer_default', 'getDefaultDesigner', 'Read the owner-authorized default designer summary.', object({}), () => ({})),
   spec('yuanjing_designer_get', 'getDesigner', 'Read one owner-authorized designer summary.', object({ designer_id: text('Designer ID.') }, ['designer_id']), ({ args }) => ({ path: { designerId: args.designer_id } })),

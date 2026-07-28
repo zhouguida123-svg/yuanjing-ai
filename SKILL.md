@@ -1,6 +1,6 @@
 ---
 name: yuanjing-ai
-description: Use Yuanjing AI through its Agent API for one-sentence image generation, white-background product images, product scenes, selling-point visuals, compliant reference recreation, main-image sets, detail pages, Taobao/Pinduoduo listing packages, authorized “我的设计师” or saved skill-canvas reuse, exact quotes, safe task recovery, and organized local delivery. Also use for local Skill presets that reverse-engineer competitor image prompts（反推提示词）or distill business playbooks（商业打法）without charging credits or calling workflows. Use when the user wants Yuanjing image generation, prompt reverse, playbook drafting, or an API-driven ecommerce visual workflow without opening the website.
+description: Use Yuanjing AI through its Agent API for natural-language image generation, direct video generation, one-click storyboard-to-video creation, ecommerce visuals, exact quotes, safe task recovery, and organized local delivery. Also use for local prompt planning, prompt reverse-engineering and business playbooks without charging credits. Use when the user asks Yuanjing to make an image or video, create a product video, turn product references into a finished short video, improve prompts, or run an API-driven ecommerce visual workflow without opening the website.
 ---
 
 # Yuanjing AI
@@ -10,6 +10,8 @@ When the user pastes the Developer Center “复制给 Agent” prompt, treat th
 When the user asks how to use this Skill, or speaks only in natural Chinese about ecommerce visuals, first read `references/usage-guide.md` and answer with that user-facing phrase guide. Keep command names, capability IDs and billing mechanics out of the default reply.
 
 When the user wants free-form image creation, prompt improvement, multiple creative directions or post-generation visual review, read `references/prompt-planner.md`. Build an editable, model-independent SceneSpec before any quote; planning and read-only visual QA never authorize generation or a paid retry. Do not force free-form requests into a fixed recipe merely because they mention a product, white background, scene or poster.
+
+When the user asks to generate a video, make a product short video, create a storyboard or produce a finished video in one click, read `references/video-generation.md`. Route an atomic video request to direct video generation; route “一键成片 / 从商品图做完整短片 / 先分镜再成片” to the storyboard then render flow. Quote each paid phase before submission, bind approval to the exact credits and quote fingerprint, reuse one stable client request ID, query the same task after acceptance, and never start an automatic paid retry.
 
 Use `scripts/yuanjing-cli.js` as the deterministic execution layer for file upload/download and direct command execution. On an MCP-capable host, read `references/mcp.md` and use the packaged `scripts/yuanjing-agent-mcp-server.cjs` for precise API tool discovery; do not reconstruct arbitrary HTTP requests when either adapter supports the operation.
 
