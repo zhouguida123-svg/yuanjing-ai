@@ -20,7 +20,7 @@ Use `downloads/yuanjing-ai-agent-skill.zip` for the integrity-preferred download
 6. Refuse submission without explicit approval.
 7. Submit once with the exact quote/Job versions and stable request ID.
 8. Simulate a local timeout and verify the client polls the same Job without creating another Job or Yuanjing image-engine attempt.
-9. Handle `workflow_worker_not_ready`, `reconciliation_required`, partial success and price/version conflicts without automatic retry.
+9. Handle `workflow_worker_not_ready`, `reconciliation_required`, partial success and price/version conflicts without creating a new paid task. Allow the server's one bounded same-Job zero-credit recovery for retryable failed slots; never race it from the client.
 10. For the Node CLI route, submit a workflow Job with `--background-delivery`, verify the Agent turn returns immediately, and verify only the same Job is polled after the Agent continues with other work.
 11. Stop and restart workflow delivery with `job delivery-run <job-id>`; verify completed Artifact files are re-hashed and preserved, missing files are fetched again from the same Artifact, corrupt files stop for attention, no submit/generation/retry POST occurs, and output lands under the selected local root with ZIP and `manifest.json`.
 12. Repeat standalone generation with its separate `--background-delivery` and `delivery run <task-id>` path; verify it keeps the same task ID and does not confuse standalone task state with workflow Job state.
