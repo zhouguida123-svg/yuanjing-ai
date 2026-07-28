@@ -52,6 +52,14 @@
       "manual_validation_required": true
     },
     {
+      "id": "cursor",
+      "display_name": "Cursor",
+      "integration_modes": ["skill_package", "node_cli", "openapi_http"],
+      "protocol_assessment": "compatible_unverified",
+      "client_certification_performed": false,
+      "manual_validation_required": true
+    },
+    {
       "id": "claude-cowork",
       "display_name": "Claude Cowork",
       "integration_modes": ["nested_skill_package", "openapi_http"],

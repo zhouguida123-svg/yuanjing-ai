@@ -8,7 +8,7 @@ One-sentence Chinese routing is an instruction-layer capability of this package;
 
 ## Manual client acceptance checklist
 
-Run this checklist separately in Codex Desktop, Claude Cowork, Tencent Marvis and Baidu DuMate:
+Run this checklist separately in Codex Desktop, Cursor, Claude Cowork, Tencent Marvis and Baidu DuMate:
 
 Use `downloads/yuanjing-ai-agent-skill.zip` for the integrity-preferred download: ZIP root contains one folder `源景AI agentskill/` (SKILL.md, agents/, references/, scripts/, openapi.json inside it). Treat the public repository as mutable unless the live manifest supplies `repository_commit`; protocol discovery is not a release signature. Each host must use its native Skill, Connector, MCP or OpenAPI installation path. A host with local Node.js and filesystem access may run `scripts/yuanjing-agent-connect.cjs` from the installed or extracted Skill root for device-code pairing into the permission-protected local credential file `~/.yuanjing/api-key`. The script never overwrites an existing credential and activates the pending connection only after local protection and read-only probes succeed. This is not an operating-system keychain: Unix uses directory mode 0700 and file mode 0600; Windows synchronously removes inheritance, grants only the current user and verifies the ACL. Cursor-specific install helpers remain in the package as one optional adapter, not the generic installation contract. Claude Cowork uses the separate `downloads/yuanjing-ai-agent-skill-claude.zip`, whose ZIP root contains one `yuanjing-ai/` folder. Packaging compatibility is not credential compatibility: Cowork and every other named client still need an approved host secret/Connector path before the CLI or HTTP API can authenticate.
 
