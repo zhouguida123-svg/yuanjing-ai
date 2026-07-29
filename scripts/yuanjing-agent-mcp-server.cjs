@@ -50,7 +50,7 @@ const TOOL_SPECS = Object.freeze([
   spec('yuanjing_video_quote', 'quoteAgentVideo', 'Create a zero-charge direct-video quote. Never submits or retries.', object({
     request: { type: 'object', description: 'Direct video form using owner-bound asset_ids.' },
   }, ['request']), ({ args }) => ({ body: args.request })),
-  spec('yuanjing_video_submit', 'submitAgentVideo', 'Submit direct video only after the user approves the exact quote. Requires confirmed, expected_credits, quote_fingerprint and client_request_id. No automatic paid retry.', object({
+  spec('yuanjing_video_submit', 'submitAgentVideo', 'Submit direct video after initial budget approval or a same-task refreshed quote within the approved 30% tolerance. Requires confirmed, exact expected_credits, quote_fingerprint and client_request_id. Terminal refunded failures may be recovered once; uncertain tasks must only be queried.', object({
     request: { type: 'object', description: 'Exact confirmed direct-video request returned by the quote flow.' },
   }, ['request']), ({ args }) => ({ body: args.request })),
   spec('yuanjing_video_task_get', 'getAgentVideoTask', 'Query an existing direct-video task. Never resubmits.', object({
@@ -60,13 +60,13 @@ const TOOL_SPECS = Object.freeze([
   spec('yuanjing_one_click_storyboard_quote', 'quoteAgentOneClickStoryboard', 'Create a zero-charge storyboard phase quote. Never submits.', object({
     request: { type: 'object', description: 'One-click storyboard form using owner-bound subject_asset_ids/reference_asset_ids.' },
   }, ['request']), ({ args }) => ({ body: args.request })),
-  spec('yuanjing_one_click_storyboard_submit', 'submitAgentOneClickStoryboard', 'Submit the storyboard phase only after exact user approval. One deterministic candidate group; no automatic paid retry.', object({
+  spec('yuanjing_one_click_storyboard_submit', 'submitAgentOneClickStoryboard', 'Submit the storyboard phase after initial budget approval or a same-task refreshed quote within the approved 30% tolerance. One deterministic candidate group; a terminal refunded failure may be recovered once.', object({
     request: { type: 'object', description: 'Exact confirmed storyboard request returned by the quote flow.' },
   }, ['request']), ({ args }) => ({ body: args.request })),
   spec('yuanjing_one_click_render_quote', 'quoteAgentOneClickRender', 'Create a zero-charge final render quote for an approved storyboard.', object({
     request: { type: 'object', description: 'Render form for the existing one-click-video session.' },
   }, ['request']), ({ args }) => ({ body: args.request })),
-  spec('yuanjing_one_click_render_submit', 'submitAgentOneClickRender', 'Submit final rendering only after exact user approval. No automatic paid retry.', object({
+  spec('yuanjing_one_click_render_submit', 'submitAgentOneClickRender', 'Submit final rendering after initial budget approval or a same-task refreshed quote within the approved 30% tolerance. A terminal refunded failure may be recovered once.', object({
     request: { type: 'object', description: 'Exact confirmed render request returned by the quote flow.' },
   }, ['request']), ({ args }) => ({ body: args.request })),
   spec('yuanjing_one_click_video_task_get', 'getAgentOneClickVideoTask', 'Query an existing one-click-video task. Never resubmits.', object({
@@ -110,7 +110,7 @@ const TOOL_SPECS = Object.freeze([
   // Shop Panel paid tools are intentionally omitted: Agent default path is Skill-local references/prompt-presets.md.
   spec('yuanjing_tasks_list', 'listTasks', 'list_tasks: list owner-bound standalone generation tasks. Query only; never resubmits.', object({}), () => ({})),
   spec('yuanjing_task_get', 'getTask', 'get_task / get_results (standalone): query the same task without resubmitting. Returns every result image/slot when present.', object({ task_id: text('Task ID.') }, ['task_id']), ({ args }) => ({ path: { taskId: args.task_id } })),
-  spec('yuanjing_task_retry', 'retryTask', 'Start a separate potentially billable retry only after explicit approval.', object({ task_id: text('Original task ID.'), request: { type: 'object', description: 'Exact RetryGenerationRequest, including confirmation and expected credits.' } }, ['task_id', 'request']), ({ args }) => ({ path: { taskId: args.task_id }, body: args.request })),
+  spec('yuanjing_task_retry', 'retryTask', 'Start one settlement-backed failed-output retry when the original budget approval covers its net spend within the 30% tolerance; otherwise obtain one new approval.', object({ task_id: text('Original task ID.'), request: { type: 'object', description: 'Exact RetryGenerationRequest, including confirmation and current expected credits.' } }, ['task_id', 'request']), ({ args }) => ({ path: { taskId: args.task_id }, body: args.request })),
 ]);
 
 function spec(name, operationId, description, inputSchema, buildRequest) {

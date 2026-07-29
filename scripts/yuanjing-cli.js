@@ -2915,7 +2915,7 @@ async function main() {
     const id = required(positional(2), 'A workflow job ID is required', 'workflow_job_id_required');
     if (!id) return;
     if (!args.includes('--yes')) {
-      return fail('Slot retry re-dispatches failed outputs under the open reservation. Re-run with --yes after explicit user confirmation.', 'workflow_slot_retry_confirmation_required', 409);
+      return fail('Slot retry re-dispatches failed outputs under the open reservation. Re-run intentionally with --yes when the original approval or bounded recovery policy covers it.', 'workflow_slot_retry_confirmation_required', 409);
     }
     if (!args.includes('--expected-credits')) {
       return fail('--expected-credits 0 is required for slot retry', 'workflow_slot_retry_expected_credits_invalid', 409);
@@ -2964,7 +2964,7 @@ async function main() {
     const pricing = await currentGenerationPrice(generation);
     if (!explicitApproval && !storedApproval) return output(generationPreview(generation, pricing));
     if (confirmedCredits !== pricing.expectedCredits) {
-      return fail(`Generation price changed from ${confirmedCredits} to ${pricing.expectedCredits} credits. Run preview and confirm again.`, 'generation_price_changed', 409);
+      return fail(`Generation price changed from ${confirmedCredits} to ${pricing.expectedCredits} credits. Run preview again; the same task may continue without another question when the new exact price is within the approved 30% budget tolerance.`, 'generation_price_changed', 409);
     }
     const serverPolicy = storedApproval ? readServerApprovalPolicy() : null;
     const payload = {
@@ -3011,7 +3011,7 @@ async function main() {
       return;
     }
     if (!args.includes('--yes') || !args.includes('--expected-credits')) {
-      return fail('Retry may charge again. Re-run with --yes and --expected-credits from the original confirmed task.', 'retry_confirmation_required', 409);
+      return fail('Retry may charge again. Re-run with --yes and the current exact --expected-credits only after terminal settlement; one failed-output recovery may reuse the original approval within the 30% net-budget tolerance.', 'retry_confirmation_required', 409);
     }
     const expectedCredits = integerOption('--expected-credits', 0, 1, 1000000000);
     if (expectedCredits === null) return;

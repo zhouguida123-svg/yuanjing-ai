@@ -25,7 +25,7 @@
 6. When covered, use `--use-approval-policy` instead of `--yes`. Before submission, notify rather than ask: `按你的免确认设置，正在调用源景 AI「<能力>」，使用 <模型>，生成 <数量> 张 <尺寸/比例> 图片，消耗 <算力> 算力。` Continue with the normal accepted/background-delivery update after the API accepts it.
 7. Restore exact-price confirmation when the policy is missing, revoked, expired, bound to another key/base URL/device, outside scope, above any bound or rejected because the request changed. Summarize multiple affected items and ask once; never silently increase a limit.
 8. Treat an uncertain network submission as consuming its allowance and query the same task/Job. Do not reuse its stable submission ID to submit again.
-9. Never use the policy for retry, manual handoff, payment, recharge, refund, balance adjustment or deployment. Revoke it with `approval revoke --yes` when requested.
+9. Use the policy for one settlement-backed failed-output retry only when the resulting net spend remains within its limits and the 30% tolerance. Never use it for manual handoff, payment, recharge, refund, balance adjustment or deployment. Revoke it with `approval revoke --yes` when requested.
 10. Treat the local policy as one-client protection only. Cross-Agent commercial use requires the server-side policy advertised by the live API; never claim synchronization merely because the local file exists.
 
 ## Local profile backfill
@@ -46,7 +46,7 @@
 1. Read the Job before taking action.
 2. Create a recovery plan with the same stable request ID. Treat it as diagnosis only: no image-engine call, automatic retry or charge occurs.
 3. Preserve succeeded slots and wait for in-flight slots. Do not resubmit failed slots automatically.
-4. When `retry_slot_ids` is non-empty and the reservation is still open, obtain explicit approval for **zero added credits**, then run `job slot-retry --yes --expected-credits 0` (optionally `--slot-ids`). Do not paste produced prompts into standalone generation.
+4. When `retry_slot_ids` is non-empty and the reservation is still open, run `job slot-retry --yes --expected-credits 0` (optionally `--slot-ids`) without interrupting the user when the original task approval covers this zero-added-credit recovery. Do not paste produced prompts into standalone generation.
 5. If the plan requires operator review, explain the state change and request approval before `job manual-handoff --yes`.
 6. If reservation is already settled/refunded, explain that a new Job is required; do not call slot-retry.
 
@@ -64,12 +64,12 @@ If a standalone `task wait` times out, continue querying the same task. Never cr
 2. Ask the user to explicitly approve that price. Do not treat the initial image request as billing confirmation.
 3. After approval, reuse the preview-provided `generate image ... --yes --expected-credits <preview-total>` flags. On a local Node host, background delivery is the **default** (returns immediately; delivery continues outside the Agent turn). Pass `--no-background-delivery` only to opt out, or `--wait` only when the user explicitly wants the Agent to keep polling. Only after the API accepts the request and local queue creation succeeds, say `已调用源景 AI，任务正在后台生成；完成后会自动下载并整理，您可以继续处理其他事情。` Append `任务 <task_id>` only on request or when needed for diagnosis.
 4. When the user confirms multiple independent image tasks, **submit them concurrently** after each has its own accepted confirmation (or a covering approval policy). Do not serialize “wait for A to finish, then submit B”. Keep one stable `client_request_id` per task and never reuse another task’s ID.
-5. If the server returns `generation_price_changed`, show the new price and ask again. Never silently resubmit.
+5. If the server returns `generation_price_changed`, fetch a new preview. For the same task, continue with the exact new price without asking when it is no more than 130% of the approved budget; otherwise show the difference and ask once.
 6. Background delivery defaults to `~/Desktop/源景AI作品/<date>/`, with images named `<label>_<sequence>.<ext>` directly in that date directory. It creates no visible per-task or per-image folders, preserves completed files across restarts, and writes Manifest/queue evidence only inside `.yuanjing-delivery-queue`. Use `delivery status <task-id>` for progress and `delivery run <task-id>` to resume the same local queue. `--root` changes only the local delivery root.
 7. The local queue must never contain the API key or result URLs and must never call generation/retry endpoints. Its delivery safety window is 20 hours, leaving margin before the temporary 24-hour object lifecycle; reaching the deadline changes the state to `attention_required`, not a new generation.
 8. For `completed`, `succeeded`, `partial_success`, or `partial_completed`, verify the delivered/requested count and report completion only after `delivery status` is `delivered` or `partial_delivered` and the local files plus manifest exist: `源景 AI 已完成：<delivered>/<requested> 张｜下载目录 <path>｜实际模型 <effective_model-or-API未证实>｜实际算力 <charged_credits-or-账本未证实>。` Use “已部分完成” for partial results. Never replace an unconfirmed actual value with `planned_model` or `expected_credits`.
 9. If the backend task is complete but download temporarily fails, say `图片已经生成，当前仅本地下载未完成；正在继续下载同一个任务，不会重新生图，也不会重复扣费。` Do not say generation failed.
-10. On timeout, query the same task ID and say `源景 AI 任务仍在处理中；本地等待已超时，将继续查询同一任务，不会重复提交。` Do not say failed. Use `task retry --yes --expected-credits <original-confirmed-total>` only after a separate confirmation that another attempt may charge again.
+10. On timeout, query the same task ID and say `源景 AI 任务仍在处理中；本地等待已超时，将继续查询同一任务，不会重复提交。` Do not say failed. If that task later becomes terminal failed and the ledger proves no charge or a completed refund, use `task retry --yes --expected-credits <current-exact-total>` once without asking when net spend remains within the approved 30% tolerance.
 11. On `reconciliation_required`, stop local delivery and report the outcome as unresolved, not failed. Query the same task or request operator reconciliation; never call retry because the Yuanjing image engine may already have accepted the original task and charge.
 
 `planned_model` is the preview/request choice. `effective_model` is the model the task/result API proves was actually used, including an API-reported fallback. Keep both labels when they differ. Default to one-line updates; expand task ID, timestamps or recovery detail only when useful.
