@@ -31,7 +31,7 @@
 - `workflow_artifact_integrity_mismatch`: stop delivery. Stored bytes no longer match immutable Artifact evidence; do not save or relabel them.
 - `workflow_local_file_integrity_mismatch`: stop workflow delivery. A previously saved file or ZIP no longer matches the local queue or current Manifest; do not mark completion or silently trust it.
 - `workflow_local_archive_incomplete`: the local image set, ZIP, or `manifest.json` is missing or no longer matches the completed queue. Resume the same Job so missing files can be fetched again; never resubmit generation.
-- `workflow_delivery_runner_active`: another local delivery process already owns this Job. Wait for it or inspect `job delivery-status`; do not start a second downloader.
+- `workflow_delivery_runner_active`: another local delivery process already owns this Job, or the delivery root already has its singleton batch runner. Wait for it or inspect `job delivery-status`; do not start a second downloader.
 - `unsafe_workflow_delivery_path`: the selected delivery root, queue, output directory, or file crosses an unsafe link/junction or leaves the chosen root. Stop and select a normal local directory.
 - `invalid_workflow_delivery_state`: the local queue is malformed, redirected outside its selected root or bound to another Job. Stop before network or file writes; do not repair it by submitting a new Job.
 - `workflow_delivery_deadline_reached`: the 20-hour local workflow-delivery window ended. Inspect the same Job and reissue delivery only if its Artifacts remain available; never regenerate.
@@ -45,7 +45,7 @@
 - `generation_price_changed`: show the new authoritative credits and ask again. Do not silently update `expected_credits` or resubmit.
 - `unsupported_field` (`422`): stop and report the names in `unsupported_fields`. Do not delete `asset_ids`, `designer_id`, `capability_id` or another requested workflow field and then submit standalone generation as if that feature had been applied; the workflow surface remains non-executing.
 - `429` / `rate_limit_exceeded`: wait for `Retry-After` / `retry_after_seconds` and retry the same safe request; never create a new paid task.
-- `429` / `daily_quota_exceeded`: write/discovery quota is exhausted. Task polling does not consume this quota. Wait for `Retry-After` or the next UTC day; never resubmit a generation to bypass the limit.
+- `429` / `daily_quota_exceeded`: the mutation quota is exhausted. Read-only discovery, task polling, workflow Job polling, batch status and existing-result delivery do not consume this daily quota. Wait for `Retry-After` or the next UTC day; never resubmit a generation to bypass the limit.
 - `task_timeout`: `--timeout` stopped local waiting, not the backend task. Keep the same `task_id`, say the task is still being queried, set `automatic_paid_retry=false`, and never submit a new generation.
 - `delivery_deadline_reached`: the local 20-hour delivery safety window ended before verified delivery. Inspect the same task and local queue; never create a replacement generation.
 - Background delivery `download_retry_scheduled`: generation and local delivery are separate. Continue the same task's bounded local retry and say only that download is pending; never report the generation as failed or call `task retry`.

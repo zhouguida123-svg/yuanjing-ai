@@ -34,7 +34,7 @@ The process speaks newline-delimited UTF-8 JSON-RPC on stdin/stdout and implemen
 - Website site features: `yuanjing_site_feature_quote`, `yuanjing_site_feature_submit` (flag-gated; confirm quote first).
 - Owner-authorized context: `yuanjing_designers_list`, `yuanjing_designer_default`, `yuanjing_designer_get`, `yuanjing_custom_skills_list`, `yuanjing_custom_skill_get`, `yuanjing_assets_list`, `yuanjing_asset_get`, `yuanjing_asset_register`.
 - Read-only account: `yuanjing_get_balance` (get_balance / get_account_summary), `yuanjing_get_usage` (get_usage).
-- Workflow lifecycle: `yuanjing_job_create`, `yuanjing_jobs_list`, `yuanjing_job_get`, `yuanjing_job_outputs`, `yuanjing_quote_create`, `yuanjing_quote_get`, `yuanjing_job_submit`.
+- Workflow lifecycle: `yuanjing_job_create`, `yuanjing_jobs_list`, `yuanjing_jobs_status_batch`, `yuanjing_job_get`, `yuanjing_job_outputs`, `yuanjing_quote_create`, `yuanjing_quote_get`, `yuanjing_job_submit`.
 - Result information (get_results): `yuanjing_job_result`, `yuanjing_job_outputs`, `yuanjing_job_manifest`, `yuanjing_artifact_get`, plus standalone `yuanjing_task_get` / `yuanjing_tasks_list`.
 - Standalone generation: `yuanjing_models_list`, `yuanjing_image_generate`, `yuanjing_tasks_list`, `yuanjing_task_get`, `yuanjing_task_retry`.
 - Prompt reverse / business playbook: use Skill-local presets in `references/prompt-presets.md` only. Paid `yuanjing_shop_panel_*` tools are **not** exposed on MCP.
@@ -65,6 +65,6 @@ When a production capability flag is off, MCP must return the API's `capability_
 The API remains authoritative for ownership, scopes, feature flags, workflow readiness, quote validity, credit reservation and result availability. Seeing a tool in `tools/list` does not mean its default-off server capability is enabled.
 
 
-## Task polling quota
+## Task and workflow Job polling quota
 
-`GET /api/v1/tasks` and `GET /api/v1/tasks/{taskId}` remain audited and minute-rate-limited, but do not consume Developer Key dailyQuota. HTTP 429 responses include `retry_after_seconds` / `Retry-After` and `automatic_paid_retry=false`. Never create a new paid task after 429 or timeout; resume the original task id.
+`GET /api/v1/tasks`, `GET /api/v1/tasks/{taskId}`, owner-bound workflow Job reads and `yuanjing_jobs_status_batch` remain audited and minute-rate-limited, but do not consume the Developer Key mutation daily quota. HTTP 429 responses include `retry_after_seconds` / `Retry-After` and `automatic_paid_retry=false`. Never create a new paid task or Job after 429 or timeout; resume the original task or Job IDs.

@@ -98,7 +98,7 @@ Completion:
 
 > 源景 AI 已完成：〈delivered/requested〉张｜目录〈path〉｜实际模型〈effective model or API未证实〉｜实际算力〈ledger value or 账本未证实〉。
 >
-> 素材整理：〈按职责列出文件名；宿主可展示时附预览〉；清单见同目录 `manifest.json`。
+> 素材整理：〈按职责列出直接可见的图片文件名；宿主可展示时附预览〉。
 > 可选下一步：1）〈按当前产出推荐，如场景图/卖点图/详情〉 2）只补失败或缺的一张 3）反推其中一张做成提示词 4）到此为止
 
 Do not claim that the API was called before an executable request is accepted. Do not claim effective model, final credits, refund or completion without API/ledger/local-file evidence. Milestone replies must include both the material digest and next-path suggestions above.

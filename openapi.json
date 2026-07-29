@@ -4767,6 +4767,91 @@
         "operationId": "listJobs"
       }
     },
+    "/api/v1/jobs/status-batch": {
+      "post": {
+        "summary": "Read up to 100 owned workflow jobs in one request",
+        "description": "Required scope: images:write. Query-only batch status lookup for existing workflow Jobs. This operation never creates, submits, retries or charges a Job. Missing and non-owned IDs are returned together in missing_job_ids so ownership is not disclosed.",
+        "x-required-scope": "images:write",
+        "x-execution-started": false,
+        "x-yuanjing-paid-send": false,
+        "x-yuanjing-automatic-paid-retry": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "job_ids"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "job_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "minLength": 6,
+                      "maxLength": 128,
+                      "pattern": "^wjob_[A-Za-z0-9_-]+$"
+                    },
+                    "description": "Existing workflow Job IDs. Duplicate values are returned once in first-seen order."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Owned workflow Jobs in first-seen request order plus IDs that were missing or not owned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "data",
+                    "count",
+                    "missing_job_ids"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "object": {
+                      "const": "workflow_job_batch"
+                    },
+                    "data": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/WorkflowJob"
+                      }
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "missing_job_ids": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "job_ids is missing, invalid, or contains more than 100 items"
+          }
+        },
+        "operationId": "getJobStatusesBatch"
+      }
+    },
     "/api/v1/jobs/{jobId}": {
       "get": {
         "summary": "Get one owned workflow job",
