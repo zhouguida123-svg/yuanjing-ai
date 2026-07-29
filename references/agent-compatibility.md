@@ -2,7 +2,7 @@
 
 This contract proves only that Yuanjing exposes a common OpenAPI/CLI protocol. It does not certify that any named client has completed an end-to-end product test.
 
-Read `agent-compatibility.json` for the machine-readable matrix. A client is eligible for integration only when it can protect the bearer key, preserve stable request IDs, pause for explicit approval, poll the same Job after timeout, redeem authenticated downloads, and write binary results locally.
+Read `agent-compatibility.json` for the machine-readable matrix. A client is eligible for integration only when it can protect the bearer key, preserve stable request IDs, obtain initial budget approval, apply its bounded 30% tolerance without losing exact quote bindings, poll the same Job after timeout, redeem authenticated downloads, and write binary results locally.
 
 One-sentence Chinese routing is an instruction-layer capability of this package; desktop auto-delivery is a host capability. A local Node host can use the packaged CLI to upload private files and organize verified results on the desktop. An OpenAPI-only client does not gain access to the user's desktop merely by importing this Skill. The packaged Agent-safe OpenAPI omits signed-upload and opaque-download-grant operations; protected file transfer stays in the local CLI. Until that exact client proves secure secret storage, local binary writes and same-Job recovery, describe it as a compatible candidate and offer authenticated manual delivery instead of promising automatic desktop folders.
 
@@ -17,7 +17,7 @@ Use `downloads/yuanjing-ai-agent-skill.zip` for the integrity-preferred download
 3. Create a plan and fill only server-reported missing fields.
 4. Create a Job and quote; verify no generation or charge occurred.
 5. Verify the client displays capability, planned model, dimensions, count and exact quote before asking for approval.
-6. Refuse submission without explicit approval.
+6. Refuse the first paid submission without explicit budget approval; allow same-task refreshed quotes and one settlement-backed recovery only within that approved bound.
 7. Submit once with the exact quote/Job versions and stable request ID.
 8. Simulate a local timeout and verify the client polls the same Job without creating another Job or Yuanjing image-engine attempt.
 9. Handle `workflow_worker_not_ready`, `reconciliation_required`, partial success and price/version conflicts without creating a new paid task. Allow the server's one bounded same-Job zero-credit recovery for retryable failed slots; never race it from the client.

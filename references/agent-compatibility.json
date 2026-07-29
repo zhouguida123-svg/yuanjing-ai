@@ -11,7 +11,9 @@
   "required_invariants": [
     "secure_bearer_secret_storage",
     "openapi_3_1_or_node_cli_transport",
-    "explicit_user_approval_before_submit",
+    "explicit_initial_budget_approval_before_submit",
+    "same_task_quote_tolerance_up_to_30_percent",
+    "one_settlement_backed_failed_output_recovery",
     "stable_client_request_id",
     "same_job_polling_after_timeout",
     "no_automatic_engine_resubmit",
