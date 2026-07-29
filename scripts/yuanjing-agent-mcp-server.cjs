@@ -86,6 +86,9 @@ const TOOL_SPECS = Object.freeze([
   }, ['plan_id', 'request']), ({ args }) => ({ path: { planId: args.plan_id }, body: args.request })),
   spec('yuanjing_job_create', 'createJob', 'Create a workflow Job from a ready plan. This does not execute generation.', object({ plan_id: text('Ready plan ID.'), client_request_id: text('Stable idempotency ID.') }, ['plan_id', 'client_request_id']), ({ args }) => ({ body: args })),
   spec('yuanjing_jobs_list', 'listJobs', 'List owner-bound workflow Jobs.', object({ limit: integer('Maximum results.', { minimum: 1, maximum: 100 }) }), ({ args }) => ({ query: args })),
+  spec('yuanjing_jobs_status_batch', 'getJobStatusesBatch', 'Query up to 100 existing owner-bound workflow Jobs in one read-only request. Missing and non-owned IDs are indistinguishable. Never submits, retries or charges.', object({
+    request: { type: 'object', description: 'Exact workflow Job status batch request from Yuanjing OpenAPI.' },
+  }, ['request']), ({ args }) => ({ body: args.request })),
   spec('yuanjing_job_get', 'getJob', 'Read one workflow Job and its current status.', object({ job_id: text('Workflow Job ID.') }, ['job_id']), ({ args }) => ({ path: { jobId: args.job_id } })),
   spec('yuanjing_job_outputs', 'listJobOutputs', 'get_results (slots): read every expected/delivered output slot for a workflow Job. Use only response download fields when download is enabled; if download is closed, stop and tell the user. Never invent storage/provider URLs.', object({ job_id: text('Workflow Job ID.') }, ['job_id']), ({ args }) => ({ path: { jobId: args.job_id } })),
   spec('yuanjing_quote_create', 'createJobQuote', 'Create an authoritative, non-reserving quote for a workflow Job.', object({ job_id: text('Workflow Job ID.'), client_request_id: text('Stable idempotency ID.') }, ['job_id', 'client_request_id']), ({ args }) => ({ path: { jobId: args.job_id }, body: { client_request_id: args.client_request_id } })),

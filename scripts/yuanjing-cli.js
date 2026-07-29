@@ -10,6 +10,7 @@ const { createApprovalPolicyStore } = require('./yuanjing-approval-policy');
 const { createAgentProfileStore } = require('./yuanjing-agent-profile');
 const { createAgentScheduleStore } = require('./yuanjing-agent-schedule');
 const { taskPollDelayMs } = require('./task-poll-delay');
+const { recommendVideoModel } = require('./yuanjing-video-model-selector');
 
 const args = process.argv.slice(2);
 const jsonMode = args.includes('--json');
@@ -43,6 +44,8 @@ const DELIVERY_POLL_MS = 30 * 1000;
 const DELIVERY_RETRY_MS = [5 * 60 * 1000, 15 * 60 * 1000, 60 * 60 * 1000];
 const DELIVERY_DEADLINE_MS = 20 * 60 * 60 * 1000;
 const DELIVERY_LOCK_LEASE_MS = 2 * 60 * 60 * 1000;
+const WORKFLOW_BATCH_IDLE_CYCLES = 10;
+const WORKFLOW_BATCH_MAX_JOBS = 100;
 const NETWORK_REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
 const WORKFLOW_TERMINAL_DELIVERY_STATUSES = new Set(['delivered', 'partial_delivered']);
 
@@ -73,10 +76,12 @@ const COMMANDS = [
   'site-feature quote <feature-id> --body-json <json>',
   'site-feature submit <feature-id> --body-json <json> --expected-credits <n> --yes',
   'video options',
+  'video recommend --instruction <text> [--duration <seconds>] [--quality <quality>] [--ratio <ratio>] [--asset-count <n>] [--reference-mode <mode>] [--preference <economy|balanced|quality|fast>]',
   'video quote --body-json <json>',
   'video submit --body-json <json> --expected-credits <n> --quote-fingerprint <sha256> --yes',
   'video task <job-id>',
   'one-click-video options',
+  'one-click-video recommend --instruction <text> [--duration <seconds>] [--quality <quality>] [--ratio <ratio>] [--asset-count <n>] [--reference-mode <mode>] [--preference <economy|balanced|quality|fast>]',
   'one-click-video storyboard-quote --body-json <json>',
   'one-click-video storyboard-submit --body-json <json> --expected-credits <n> --quote-fingerprint <sha256> --yes',
   'one-click-video render-quote --body-json <json>',
@@ -100,6 +105,7 @@ const COMMANDS = [
   'plan update <plan-id> --expected-version <number> --inputs-json <json>',
   'job create --plan-id <plan-id>',
   'job list',
+  'job status-batch --job-ids <ids>',
   'job get <job-id>',
   'job outputs <job-id>',
   'job submit <job-id> --quote-id <quote-id> --quote-version <number> --job-version <number> --expected-credits <number> (--yes|--use-approval-policy) [--background-delivery]',
@@ -111,6 +117,7 @@ const COMMANDS = [
   'job delivery-enqueue <job-id> [--label <name>] [--root <path>] [--no-background]',
   'job delivery-status <job-id> [--root <path>]',
   'job delivery-run <job-id> [--root <path>] [--once]',
+  'job delivery-batch-run [--root <path>] [--once]',
   'quote create --job-id <job-id>',
   'quote get <quote-id>',
   'job recovery-plan <job-id>',
@@ -724,7 +731,10 @@ async function downloadTaskImages(taskResult, directoryValue, options) {
     }
     const data = Buffer.from(await response.arrayBuffer());
     if (!data.length || data.length > MAX_RESULT_BYTES) throw Object.assign(new Error('Result size is invalid'), { code: data.length > MAX_RESULT_BYTES ? 'result_too_large' : 'invalid_result_size' });
-    const baseName = safeResultBaseName(candidate.image, candidate.parsed, task.id, candidate.index);
+    const filenamePrefix = safeDeliverySegment(options && options.filenamePrefix, '');
+    const baseName = filenamePrefix
+      ? `${filenamePrefix}_${String(candidate.index).padStart(2, '0')}`
+      : safeResultBaseName(candidate.image, candidate.parsed, task.id, candidate.index);
     const target = writeUniqueResult(directory, baseName, extension, data);
     const entry = { path: target, bytes: data.length, content_type: contentType, sha256: createHash('sha256').update(data).digest('hex'), source_fingerprint: candidate.sourceFingerprint };
     downloaded.push(entry);
@@ -793,12 +803,38 @@ function deliveryStatePath(taskId, rootValue) {
   return path.join(deliveryRoot(rootValue), '.yuanjing-delivery-queue', `${safeTask}.json`);
 }
 
-function readDeliveryState(statePath) {
+function deliveryMetadataDirectory(kindValue, idValue, rootValue) {
+  const kind = safeDeliverySegment(kindValue, 'task');
+  const id = safeDeliverySegment(idValue, 'delivery');
+  return path.join(deliveryRoot(rootValue), '.yuanjing-delivery-queue', 'records', `${kind}-${id}`);
+}
+
+function readDeliveryState(statePath, expectedTaskId, rootValue) {
   if (!fs.existsSync(statePath)) throw Object.assign(new Error('Delivery queue entry was not found'), { code: 'delivery_not_found' });
   const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
   if (!parsed || parsed.version !== 1 || !parsed.task_id || !parsed.output_directory) {
     throw Object.assign(new Error('Delivery queue entry is invalid'), { code: 'invalid_delivery_state' });
   }
+  const root = deliveryRoot(rootValue);
+  const taskId = String(parsed.task_id);
+  const outputDirectory = path.resolve(String(parsed.output_directory));
+  const metadataDirectory = parsed.metadata_directory
+    ? path.resolve(String(parsed.metadata_directory))
+    : outputDirectory;
+  const manifestPath = parsed.manifest_path
+    ? path.resolve(String(parsed.manifest_path))
+    : path.join(outputDirectory, 'manifest.json');
+  if (taskId !== String(expectedTaskId || taskId)
+    || !pathIsInside(root, outputDirectory)
+    || !pathIsInside(root, metadataDirectory)
+    || !pathIsInside(metadataDirectory, manifestPath)) {
+    throw Object.assign(new Error('Delivery queue entry is invalid'), { code: 'invalid_delivery_state' });
+  }
+  ensureSafeWorkflowPathAncestors(root, outputDirectory);
+  ensureSafeWorkflowPathAncestors(root, metadataDirectory);
+  parsed.output_directory = outputDirectory;
+  parsed.metadata_directory = metadataDirectory;
+  parsed.manifest_path = manifestPath;
   return parsed;
 }
 
@@ -844,12 +880,14 @@ function publicDeliveryState(state, backgroundStarted) {
 function createDeliveryState(taskId, rootValue, labelValue) {
   if (!apiKey) throw Object.assign(new Error('Set YUANJING_API_KEY before calling Yuanjing AI'), { code: 'api_key_missing' });
   const statePath = deliveryStatePath(taskId, rootValue);
-  if (fs.existsSync(statePath)) return { statePath, state: readDeliveryState(statePath), created: false };
+  if (fs.existsSync(statePath)) {
+    return { statePath, state: readDeliveryState(statePath, taskId, rootValue), created: false };
+  }
   const now = new Date();
   const date = now.toISOString().slice(0, 10);
-  const safeTask = safeDeliverySegment(taskId, 'task');
   const label = safeDeliverySegment(labelValue, '源景任务');
-  const outputDirectory = path.join(deliveryRoot(rootValue), date, `${label}_${safeTask}`);
+  const outputDirectory = path.join(deliveryRoot(rootValue), date);
+  const metadataDirectory = deliveryMetadataDirectory('task', taskId, rootValue);
   const state = {
     version: 1,
     task_id: taskId,
@@ -857,6 +895,8 @@ function createDeliveryState(taskId, rootValue, labelValue) {
     status: 'queued',
     task_status: null,
     output_directory: outputDirectory,
+    metadata_directory: metadataDirectory,
+    manifest_path: path.join(metadataDirectory, 'manifest.json'),
     files: [],
     retry_count: 0,
     created_at: now.toISOString(),
@@ -892,7 +932,7 @@ function finalDeliveryManifest(state, task) {
 
 async function runDelivery(taskId, rootValue, once) {
   const statePath = deliveryStatePath(taskId, rootValue);
-  const state = readDeliveryState(statePath);
+  const state = readDeliveryState(statePath, taskId, rootValue);
   let pollAttempt = 0;
   for (;;) {
     if (Date.now() >= Date.parse(state.deadline_at)) {
@@ -934,6 +974,7 @@ async function runDelivery(taskId, rootValue, once) {
       writeDeliveryState(statePath, state);
       const fresh = await downloadTaskImages(taskResult, state.output_directory, {
         existing: state.files,
+        filenamePrefix: state.label,
         onDownloaded(entry) {
           state.files.push(entry);
           writeDeliveryState(statePath, state);
@@ -945,8 +986,9 @@ async function runDelivery(taskId, rootValue, once) {
       state.status = ['partial_success', 'partial_completed'].includes(state.task_status) ? 'partial_delivered' : state.files.length ? 'delivered' : 'completed_no_files';
       state.last_error_code = null;
       writeDeliveryState(statePath, state);
-      fs.mkdirSync(state.output_directory, { recursive: true, mode: 0o700 });
-      writeJsonAtomic(path.join(state.output_directory, 'manifest.json'), finalDeliveryManifest(state, task));
+      const manifestPath = state.manifest_path
+        || path.join(state.output_directory, 'manifest.json');
+      writeJsonAtomic(manifestPath, finalDeliveryManifest(state, task));
       return state;
     } catch (err) {
       state.retry_count = Number(state.retry_count || 0) + 1;
@@ -1138,11 +1180,21 @@ function readWorkflowDeliveryState(statePath, expectedJobId, rootValue) {
   const safeJob = String(parsed.job_id);
   const expected = String(expectedJobId || safeJob);
   const outputDirectory = path.resolve(String(parsed.output_directory));
+  const metadataDirectory = parsed.metadata_directory
+    ? path.resolve(String(parsed.metadata_directory))
+    : outputDirectory;
+  const manifestPath = parsed.manifest_path
+    ? path.resolve(String(parsed.manifest_path))
+    : path.join(outputDirectory, 'manifest.json');
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(safeJob) || safeJob !== expected
-    || !pathIsInside(root, outputDirectory) || !Number.isFinite(Date.parse(parsed.deadline_at))) {
+    || !pathIsInside(root, outputDirectory)
+    || !pathIsInside(root, metadataDirectory)
+    || !pathIsInside(metadataDirectory, manifestPath)
+    || !Number.isFinite(Date.parse(parsed.deadline_at))) {
     throw Object.assign(new Error('Workflow delivery queue entry is invalid'), { code: 'invalid_workflow_delivery_state' });
   }
   ensureSafeWorkflowPathAncestors(root, outputDirectory);
+  ensureSafeWorkflowPathAncestors(root, metadataDirectory);
   const seen = new Set();
   for (const entryValue of parsed.files) {
     const entry = entryValue && typeof entryValue === 'object' ? entryValue : {};
@@ -1155,12 +1207,14 @@ function readWorkflowDeliveryState(statePath, expectedJobId, rootValue) {
     }
     seen.add(artifactId);
   }
-  if (parsed.package && (!parsed.package.path || !pathIsInside(outputDirectory, parsed.package.path)
+  if (parsed.package && (!parsed.package.path || !pathIsInside(metadataDirectory, parsed.package.path)
     || !Number.isInteger(Number(parsed.package.bytes)) || Number(parsed.package.bytes) <= 0
     || !/^[a-f0-9]{64}$/i.test(String(parsed.package.sha256 || '')))) {
     throw Object.assign(new Error('Workflow delivery queue entry is invalid'), { code: 'invalid_workflow_delivery_state' });
   }
   parsed.output_directory = outputDirectory;
+  parsed.metadata_directory = metadataDirectory;
+  parsed.manifest_path = manifestPath;
   parsed.files = parsed.files.map(safeWorkflowDeliveryFile);
   parsed.package = safeWorkflowDeliveryPackage(parsed.package);
   return parsed;
@@ -1207,8 +1261,8 @@ function createWorkflowDeliveryState(jobId, rootValue, labelValue) {
     return { statePath, state: readWorkflowDeliveryState(statePath, jobId, rootValue), created: false };
   }
   const now = new Date();
-  const safeJob = safeDeliverySegment(jobId, 'job');
   const label = safeDeliverySegment(labelValue, '源景套图');
+  const metadataDirectory = deliveryMetadataDirectory('job', jobId, rootValue);
   const state = {
     version: 1,
     kind: 'workflow_job',
@@ -1216,7 +1270,9 @@ function createWorkflowDeliveryState(jobId, rootValue, labelValue) {
     label,
     status: 'queued',
     job_status: null,
-    output_directory: path.join(deliveryRoot(rootValue), now.toISOString().slice(0, 10), `${label}_${safeJob}`),
+    output_directory: path.join(deliveryRoot(rootValue), now.toISOString().slice(0, 10)),
+    metadata_directory: metadataDirectory,
+    manifest_path: path.join(metadataDirectory, 'manifest.json'),
     files: [],
     package: null,
     manifest_sha256: null,
@@ -1317,22 +1373,26 @@ function heartbeatWorkflowDeliveryLock(lock) {
   writeJsonAtomic(lock.path, parsed);
 }
 
-function workflowDeliveryWorkerStarted(statePath, startupNonce) {
-  const lockPath = workflowDeliveryLockPath(statePath);
+function workflowDeliveryBatchRunnerPath(rootValue) {
+  const root = deliveryRoot(rootValue);
+  const queueDirectory = path.join(root, '.yuanjing-delivery-queue');
+  ensureSafeWorkflowDirectory(root, queueDirectory, true);
+  return path.join(queueDirectory, '.workflow-batch-runner');
+}
+
+function workflowDeliveryBatchWorkerStarted(rootValue, startupNonce) {
+  const lockPath = workflowDeliveryLockPath(workflowDeliveryBatchRunnerPath(rootValue));
   if (fs.existsSync(lockPath)) {
     const stat = fs.lstatSync(lockPath);
     if (!stat.isSymbolicLink() && stat.isFile()) {
       try {
         const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
-        if (lock && lock.startup_nonce === startupNonce && lock.hostname === os.hostname()
-          && localProcessIsAlive(lock.pid)) return true;
+        if (lock && lock.hostname === os.hostname() && localProcessIsAlive(lock.pid)
+          && (!startupNonce || lock.startup_nonce === startupNonce)) return true;
       } catch (_err) { /* wait for a matching child acknowledgement */ }
     }
   }
-  try {
-    const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    return parsed && parsed.worker_start_nonce === startupNonce;
-  } catch (_err) { return false; }
+  return false;
 }
 
 function sleepSync(milliseconds) {
@@ -1342,8 +1402,9 @@ function sleepSync(milliseconds) {
 function startWorkflowDeliveryWorker(jobId, rootValue) {
   const statePath = workflowDeliveryStatePath(jobId, rootValue);
   readWorkflowDeliveryState(statePath, jobId, rootValue);
+  if (workflowDeliveryBatchWorkerStarted(rootValue, '')) return true;
   const startupNonce = randomUUID();
-  const childArgs = [__filename, 'job', 'delivery-run', jobId, '--root', deliveryRoot(rootValue), '--json'];
+  const childArgs = [__filename, 'job', 'delivery-batch-run', '--root', deliveryRoot(rootValue), '--json'];
   let spawnFailed = false;
   const child = spawn(process.execPath, childArgs, {
     detached: true, stdio: 'ignore', windowsHide: true,
@@ -1352,10 +1413,209 @@ function startWorkflowDeliveryWorker(jobId, rootValue) {
   child.once('error', () => { spawnFailed = true; });
   child.unref();
   for (let waited = 0; waited < 1000 && !spawnFailed; waited += 25) {
-    if (workflowDeliveryWorkerStarted(statePath, startupNonce)) return true;
+    if (workflowDeliveryBatchWorkerStarted(rootValue, startupNonce)) return true;
     sleepSync(25);
   }
-  return workflowDeliveryWorkerStarted(statePath, startupNonce);
+  return workflowDeliveryBatchWorkerStarted(rootValue, '');
+}
+
+function listWorkflowDeliveryBatchStates(rootValue) {
+  const root = deliveryRoot(rootValue);
+  const queueDirectory = path.join(root, '.yuanjing-delivery-queue');
+  ensureSafeWorkflowDirectory(root, queueDirectory, true);
+  const states = [];
+  const names = fs.readdirSync(queueDirectory, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^job-[A-Za-z0-9_-]{1,128}\.json$/.test(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+  for (const name of names) {
+    if (states.length >= WORKFLOW_BATCH_MAX_JOBS) break;
+    const jobId = name.slice(4, -5);
+    const statePath = path.join(queueDirectory, name);
+    let state;
+    try {
+      state = readWorkflowDeliveryState(statePath, jobId, root);
+      if (WORKFLOW_TERMINAL_DELIVERY_STATUSES.has(state.status)) {
+        validateOrDowngradeTerminalWorkflowArchive(statePath, state, root);
+        state = readWorkflowDeliveryState(statePath, jobId, root);
+      }
+    } catch (_err) {
+      continue;
+    }
+    if (WORKFLOW_TERMINAL_DELIVERY_STATUSES.has(state.status) || state.status === 'attention_required') continue;
+    states.push({ jobId, statePath });
+  }
+  return states;
+}
+
+function validateWorkflowDeliveryBatchResponse(payload, requestedIds) {
+  if (!payload || payload.object !== 'workflow_job_batch' || !Array.isArray(payload.data)
+    || !Array.isArray(payload.missing_job_ids)) {
+    throw Object.assign(new Error('Workflow batch status response is incomplete'), {
+      code: 'invalid_workflow_job_batch_response',
+    });
+  }
+  const requested = new Set(requestedIds);
+  const jobs = new Map();
+  for (const job of payload.data) {
+    const id = String(job && job.id || '');
+    if (!requested.has(id) || jobs.has(id) || !job.status) {
+      throw Object.assign(new Error('Workflow batch status response is inconsistent'), {
+        code: 'invalid_workflow_job_batch_response',
+      });
+    }
+    jobs.set(id, job);
+  }
+  const missing = new Set();
+  for (const valueToCheck of payload.missing_job_ids) {
+    const id = String(valueToCheck || '');
+    if (!requested.has(id) || jobs.has(id) || missing.has(id)) {
+      throw Object.assign(new Error('Workflow batch status response is inconsistent'), {
+        code: 'invalid_workflow_job_batch_response',
+      });
+    }
+    missing.add(id);
+  }
+  if (jobs.size + missing.size !== requested.size) {
+    throw Object.assign(new Error('Workflow batch status response omitted a requested Job'), {
+      code: 'invalid_workflow_job_batch_response',
+    });
+  }
+  return { jobs, missing };
+}
+
+function updateWorkflowDeliveryBatchState(jobId, rootValue, updater) {
+  const statePath = workflowDeliveryStatePath(jobId, rootValue);
+  let lock;
+  try {
+    lock = acquireWorkflowDeliveryLock(statePath);
+    const state = readWorkflowDeliveryState(statePath, jobId, rootValue);
+    updater(state);
+    writeWorkflowDeliveryState(statePath, state);
+    return true;
+  } catch (err) {
+    if (err && err.code === 'workflow_delivery_runner_active') return false;
+    throw err;
+  } finally {
+    releaseWorkflowDeliveryLock(lock);
+  }
+}
+
+async function runWorkflowDeliveryBatch(rootValue, once) {
+  const root = deliveryRoot(rootValue);
+  const runnerPath = workflowDeliveryBatchRunnerPath(root);
+  const runnerLock = acquireWorkflowDeliveryLock(runnerPath);
+  let idleCycles = 0;
+  let cycles = 0;
+  let checked = 0;
+  let terminal = 0;
+  try {
+    for (;;) {
+      heartbeatWorkflowDeliveryLock(runnerLock);
+      const queued = listWorkflowDeliveryBatchStates(root);
+      if (!queued.length) {
+        idleCycles += 1;
+        if (once || idleCycles >= WORKFLOW_BATCH_IDLE_CYCLES) {
+          return {
+            ok: true,
+            object: 'local_workflow_delivery_batch',
+            status: 'idle',
+            cycles,
+            checked,
+            terminal,
+            background_singleton: true,
+          };
+        }
+        await sleep(DELIVERY_POLL_MS);
+        continue;
+      }
+      idleCycles = 0;
+      const jobIds = queued.map((entry) => entry.jobId);
+      let payload;
+      try {
+        payload = await request('/api/v1/jobs/status-batch', {
+          method: 'POST',
+          body: JSON.stringify({ job_ids: jobIds }),
+        });
+      } catch (err) {
+        if (once) throw err;
+        if (err && err.surface === 'api' && [401, 403].includes(Number(err.status))) {
+          for (const jobId of jobIds) {
+            updateWorkflowDeliveryBatchState(jobId, root, (state) => {
+              state.status = 'attention_required';
+              state.last_error_code = err.code || 'workflow_delivery_auth_failed';
+              state.last_checked_at = new Date().toISOString();
+            });
+          }
+          return {
+            ok: true,
+            object: 'local_workflow_delivery_batch',
+            status: 'attention_required',
+            cycles,
+            checked,
+            terminal,
+            background_singleton: true,
+          };
+        }
+        const delay = Number(err && err.status) === 429
+          ? Math.max(1000, Number(err.retry_after_seconds || 60) * 1000)
+          : DELIVERY_POLL_MS;
+        await sleep(delay);
+        continue;
+      }
+      heartbeatWorkflowDeliveryLock(runnerLock);
+      const batch = validateWorkflowDeliveryBatchResponse(payload, jobIds);
+      cycles += 1;
+      checked += jobIds.length;
+      for (const jobId of batch.missing) {
+        updateWorkflowDeliveryBatchState(jobId, root, (state) => {
+          state.status = 'attention_required';
+          state.last_error_code = 'workflow_job_not_found';
+          state.last_checked_at = new Date().toISOString();
+        });
+      }
+      for (const [jobId, job] of batch.jobs) {
+        heartbeatWorkflowDeliveryLock(runnerLock);
+        if (['succeeded', 'partially_succeeded', 'failed', 'canceled', 'manual_action_required'].includes(String(job.status))) {
+          try {
+            await runWorkflowDelivery(jobId, root, true);
+            terminal += 1;
+          } catch (err) {
+            if (!err || err.code !== 'workflow_delivery_runner_active') throw err;
+          }
+          continue;
+        }
+        updateWorkflowDeliveryBatchState(jobId, root, (state) => {
+          state.job_status = String(job.status);
+          state.last_checked_at = new Date().toISOString();
+          if (Date.now() >= Date.parse(state.deadline_at)) {
+            state.status = 'attention_required';
+            state.last_error_code = 'workflow_delivery_deadline_reached';
+          } else if (['awaiting_confirmation', 'confirmed', 'queued', 'running'].includes(state.job_status)) {
+            state.status = 'waiting_for_generation';
+            state.last_error_code = null;
+          } else {
+            state.status = 'attention_required';
+            state.last_error_code = 'unsupported_workflow_job_status';
+          }
+        });
+      }
+      if (once) {
+        return {
+          ok: true,
+          object: 'local_workflow_delivery_batch',
+          status: 'checked',
+          cycles,
+          checked,
+          terminal,
+          background_singleton: true,
+        };
+      }
+      await sleep(DELIVERY_POLL_MS);
+    }
+  } finally {
+    releaseWorkflowDeliveryLock(runnerLock);
+  }
 }
 
 function workflowManifestEntries(manifest, job) {
@@ -1457,11 +1717,16 @@ function uniqueWorkflowOutputPath(directory, stemValue, extension) {
   throw Object.assign(new Error('Unable to allocate a workflow result filename'), { code: 'result_filename_exhausted' });
 }
 
-async function downloadWorkflowArtifact(jobId, entry, directory) {
+async function downloadWorkflowArtifact(jobId, entry, directory, labelValue) {
   ensureNoLinkDirectoryPath(directory, false);
   const proposed = entry.responsibility && entry.responsibility.filename_stem;
   const fallback = `${String(entry.index).padStart(2, '0')}_${entry.artifact_type}`;
-  const target = uniqueWorkflowOutputPath(directory, proposed || fallback, DOWNLOAD_TYPES[entry.media_type]);
+  const label = safeDeliverySegment(labelValue, '源景图片');
+  const target = uniqueWorkflowOutputPath(
+    directory,
+    `${label}_${proposed || fallback}`,
+    DOWNLOAD_TYPES[entry.media_type]
+  );
   const issued = await request(`/api/v1/jobs/${encodeURIComponent(jobId)}/artifacts/${encodeURIComponent(entry.artifact_id)}/download`, {
     method: 'POST', body: '{}',
   });
@@ -1533,7 +1798,11 @@ function validateTerminalWorkflowArchive(state, rootValue) {
     throw Object.assign(new Error('Workflow delivery archive is incomplete'), { code: 'workflow_local_archive_incomplete' });
   }
   state.files.forEach((entry) => verifySavedWorkflowFile(state, entry, rootValue));
-  assertSafeWorkflowFile(state.package.path, deliveryRoot(rootValue), state.output_directory);
+  assertSafeWorkflowFile(
+    state.package.path,
+    deliveryRoot(rootValue),
+    state.metadata_directory || state.output_directory
+  );
   const packageBytes = fs.readFileSync(state.package.path);
   const packageDigest = createHash('sha256').update(packageBytes).digest('hex');
   if (packageBytes.length !== Number(state.package.bytes)
@@ -1542,8 +1811,12 @@ function validateTerminalWorkflowArchive(state, rootValue) {
       code: 'workflow_local_file_integrity_mismatch',
     });
   }
-  const manifestPath = path.join(state.output_directory, 'manifest.json');
-  assertSafeWorkflowFile(manifestPath, deliveryRoot(rootValue), state.output_directory);
+  const manifestPath = state.manifest_path || path.join(state.output_directory, 'manifest.json');
+  assertSafeWorkflowFile(
+    manifestPath,
+    deliveryRoot(rootValue),
+    state.metadata_directory || state.output_directory
+  );
   const manifestBytes = fs.readFileSync(manifestPath);
   const manifestDigest = createHash('sha256').update(manifestBytes).digest('hex');
   if (!/^[a-f0-9]{64}$/i.test(String(state.manifest_sha256 || ''))
@@ -1627,7 +1900,11 @@ function reconcileWorkflowDeliveryFiles(state, entries, rootValue) {
     if (!fs.existsSync(state.package.path)) {
       state.package = null;
     } else {
-      assertSafeWorkflowFile(state.package.path, deliveryRoot(rootValue), state.output_directory);
+      assertSafeWorkflowFile(
+        state.package.path,
+        deliveryRoot(rootValue),
+        state.metadata_directory || state.output_directory
+      );
       const data = fs.readFileSync(state.package.path);
       const digest = createHash('sha256').update(data).digest('hex');
       if (data.length !== Number(state.package.bytes) || digest !== String(state.package.sha256).toLowerCase()) {
@@ -1711,7 +1988,12 @@ async function runWorkflowDelivery(jobId, rootValue, once) {
       for (const entry of entries) {
         if (completed.has(entry.artifact_id)) continue;
         heartbeatWorkflowDeliveryLock(lock);
-        const downloaded = await downloadWorkflowArtifact(state.job_id, entry, state.output_directory);
+        const downloaded = await downloadWorkflowArtifact(
+          state.job_id,
+          entry,
+          state.output_directory,
+          state.label
+        );
         heartbeatWorkflowDeliveryLock(lock);
         state.files.push(downloaded);
         completed.add(entry.artifact_id);
@@ -1719,13 +2001,14 @@ async function runWorkflowDelivery(jobId, rootValue, once) {
       }
       if (!state.package) {
         heartbeatWorkflowDeliveryLock(lock);
-        ensureSafeWorkflowDirectory(deliveryRoot(rootValue), state.output_directory, false);
+        const metadataDirectory = state.metadata_directory || state.output_directory;
+        ensureSafeWorkflowDirectory(deliveryRoot(rootValue), metadataDirectory, true);
         const artifactIds = entries.map((entry) => entry.artifact_id);
         const issued = await request(`/api/v1/jobs/${encodeURIComponent(state.job_id)}/download-package`, {
           method: 'POST', body: JSON.stringify({ artifact_ids: artifactIds }),
         });
         heartbeatWorkflowDeliveryLock(lock);
-        const packagePath = uniqueWorkflowOutputPath(state.output_directory, `${state.label}_交付包`, '.zip');
+        const packagePath = uniqueWorkflowOutputPath(metadataDirectory, `${state.label}_交付包`, '.zip');
         state.package = await downloadWorkflowFile(
           issued && issued.package && issued.package.download_url,
           packagePath,
@@ -1741,8 +2024,9 @@ async function runWorkflowDelivery(jobId, rootValue, once) {
       state.last_error_code = ['manual_action_required', 'failed', 'canceled'].includes(state.job_status)
         ? `workflow_job_${state.job_status}`
         : null;
-      ensureSafeWorkflowDirectory(deliveryRoot(rootValue), state.output_directory, false);
-      const localManifestPath = path.join(state.output_directory, 'manifest.json');
+      const metadataDirectory = state.metadata_directory || state.output_directory;
+      ensureSafeWorkflowDirectory(deliveryRoot(rootValue), metadataDirectory, true);
+      const localManifestPath = state.manifest_path || path.join(state.output_directory, 'manifest.json');
       writeJsonAtomic(localManifestPath, finalWorkflowDeliveryManifest(state, manifest));
       state.manifest_sha256 = createHash('sha256').update(fs.readFileSync(localManifestPath)).digest('hex');
       writeWorkflowDeliveryState(statePath, state);
@@ -2054,7 +2338,7 @@ async function main() {
       return output(publicDeliveryState(queued.state, startBackground));
     }
     if (action === 'status') {
-      const state = readDeliveryState(deliveryStatePath(taskId, rootValue));
+      const state = readDeliveryState(deliveryStatePath(taskId, rootValue), taskId, rootValue);
       return output(publicDeliveryState(state, false));
     }
     const state = await runDelivery(taskId, rootValue, args.includes('--once'));
@@ -2123,6 +2407,22 @@ async function main() {
   if (area === 'video' && action === 'options') {
     return output(await request('/api/v1/agent/videos/options'));
   }
+  if (area === 'video' && action === 'recommend') {
+    const instruction = required(value('--instruction', ''), '--instruction is required', 'instruction_required');
+    if (!instruction) return;
+    const options = await request('/api/v1/agent/videos/options');
+    return output(recommendVideoModel({
+      mode: 'direct',
+      options,
+      instruction,
+      duration: value('--duration', ''),
+      quality: value('--quality', ''),
+      aspectRatio: value('--ratio', ''),
+      assetCount: value('--asset-count', ''),
+      referenceMode: value('--reference-mode', ''),
+      preference: value('--preference', 'balanced'),
+    }));
+  }
   if (area === 'video' && action === 'quote') {
     const body = jsonObjectOption('--body-json', true);
     if (!body) return;
@@ -2157,6 +2457,22 @@ async function main() {
   }
   if (area === 'one-click-video' && action === 'options') {
     return output(await request('/api/v1/agent/one-click-video/options'));
+  }
+  if (area === 'one-click-video' && action === 'recommend') {
+    const instruction = required(value('--instruction', ''), '--instruction is required', 'instruction_required');
+    if (!instruction) return;
+    const options = await request('/api/v1/agent/one-click-video/options');
+    return output(recommendVideoModel({
+      mode: 'one-click',
+      options,
+      instruction,
+      duration: value('--duration', ''),
+      quality: value('--quality', ''),
+      aspectRatio: value('--ratio', ''),
+      assetCount: value('--asset-count', ''),
+      referenceMode: value('--reference-mode', ''),
+      preference: value('--preference', 'balanced'),
+    }));
   }
   if (area === 'one-click-video' && ['storyboard-quote', 'render-quote'].includes(action)) {
     const body = jsonObjectOption('--body-json', true);
@@ -2414,6 +2730,19 @@ async function main() {
     const limit = integerOption('--limit', 50, 1, 100);
     if (limit === null) return;
     return output(await request(`/api/v1/jobs?limit=${encodeURIComponent(limit)}`));
+  }
+  if (area === 'job' && action === 'status-batch') {
+    const jobIds = csvOption('--job-ids');
+    if (!jobIds.length) return fail('--job-ids is required', 'workflow_job_ids_required');
+    if (jobIds.length > 100) return fail('--job-ids accepts at most 100 workflow Job IDs', 'invalid_argument');
+    return output(await request('/api/v1/jobs/status-batch', {
+      method: 'POST',
+      body: JSON.stringify({ job_ids: jobIds }),
+    }));
+  }
+  if (area === 'job' && action === 'delivery-batch-run') {
+    const state = await runWorkflowDeliveryBatch(value('--root', ''), args.includes('--once'));
+    return output(state);
   }
   if (area === 'job' && ['delivery-enqueue', 'delivery-status', 'delivery-run'].includes(action)) {
     const id = required(positional(2), 'A workflow job ID is required', 'workflow_job_id_required');
